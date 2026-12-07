@@ -1,6 +1,6 @@
 # Incident Command
 
-**An open source status page, a management portal for your team, and an MCP server so AI agents can help run your incidents. Deploy it anywhere.**
+**Agent-based incident command. Status page, notifications and MCP in one open source server.**
 
 ![The Incident Command status page](/images/status-page.png)
 

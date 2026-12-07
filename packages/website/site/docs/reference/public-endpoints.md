@@ -19,8 +19,9 @@ This page lists the paths that an Incident Command server serves. The paths are 
 | `/llms.txt`           | Public       | The status page in Markdown.                                                                  |
 | `/history.md`         | Public       | The incident history in Markdown.                                                             |
 | `/incidents/{id}.md`  | Public       | One incident in Markdown.                                                                     |
-| `/api/v1/status`      | Public       | The status in JSON. Read the [REST API](/api/).                                               |
-| `/api/v1/subscribers` | Bearer token | Subscribers. Read the [REST API](/api/).                                                      |
+| `/api/v1/status`      | Public       | The status in JSON. Read the [REST API](/docs/reference/rest-api/).                           |
+| `/api/v1/subscribers` | Bearer token | Subscribers. Read the [REST API](/docs/reference/rest-api/).                                  |
+| `/api/v1/openapi.json` | Public      | The OpenAPI document of the REST API, with your server as the server URL.                     |
 | `/api/mcp`            | Bearer token | The MCP server. Read [Connect an agent](/docs/agents/connect/).                               |
 | `/manage`             | Members      | The management portal.                                                                        |
 | `/healthz`            | Public       | The health check.                                                                             |
@@ -55,7 +56,7 @@ The `region` value is a region id. An unknown region id returns `404` with the t
 curl https://status.example.com/api/v1/status
 ```
 
-The [REST API](/api/) page gives the full response.
+The [REST API](/docs/reference/rest-api/) page describes the response, and the [API reference](/api/) gives the full schema.
 
 ## Health check
 

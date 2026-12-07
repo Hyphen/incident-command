@@ -23,9 +23,29 @@
       </a>
       <a class="ic-card" href="/docs/agents/connect/">
         <strong>Connect an agent</strong>
-        <span>Give an AI agent its own permissions. It writes drafts, and a person approves them before anything goes out.</span>
+        <span>Give an AI agent its own token and its own permissions.</span>
       </a>
     </div>
+  </section>
+
+  <section>
+    <h2 class="home-title">Agents with a person in the loop</h2>
+    <p class="ic-note">An AI agent can help with each incident. By default, it cannot publish or notify subscribers alone. It writes a draft, and a person approves the draft.</p>
+    <ol class="ic-steps" role="list">
+      <li>
+        <strong>The agent writes a draft</strong>
+        <span>The agent uses the MCP server to write a new incident or an update. The status page does not show it, and subscribers do not get it.</span>
+      </li>
+      <li>
+        <strong>A person reviews it</strong>
+        <span>An editor or an admin opens the draft in the portal and changes the text if necessary.</span>
+      </li>
+      <li>
+        <strong>The person approves it</strong>
+        <span>The portal publishes the draft on the status page and notifies the subscribers.</span>
+      </li>
+    </ol>
+    <p class="ic-note">A new agent can only read the status page and write drafts. An admin can give an agent more permissions, for example to publish. Read <a href="/docs/guide/drafts/">Review notification drafts</a> and <a href="/docs/agents/permissions/">Agent permissions</a>.</p>
   </section>
 
   <section>
@@ -46,7 +66,7 @@
       <li><strong>Themes, a logo and custom CSS</strong> from the portal.</li>
       <li><strong>PostgreSQL, MongoDB or memory</strong>, with a read cache that keeps the status page online when the database is offline.</li>
     </ul>
-    <p class="ic-note">Runs where you run containers: <a href="/docs/deploy/docker/">Docker and Compose</a> · <a href="/docs/deploy/cloudflare/">Cloudflare</a> · <a href="/docs/deploy/digitalocean/">DigitalOcean</a> · <a href="/docs/deploy/google-cloud/">Google Cloud</a> · <a href="/docs/deploy/aws/">AWS</a> · <a href="/docs/deploy/azure/">Azure</a> · <a href="/docs/deploy/other-hosts/">Fly.io, Render and Railway</a>. See a live example at <a href="https://dev.incident-command.org">dev.incident-command.org</a>.</p>
+    <p class="ic-note">Runs where you run containers: <a href="/docs/deploy/docker/">Docker and Compose</a> · <a href="/docs/deploy/cloudflare/">Cloudflare</a> · <a href="/docs/deploy/digitalocean/">DigitalOcean</a> · <a href="/docs/deploy/google-cloud/">Google Cloud</a> · <a href="/docs/deploy/aws/">AWS</a> · <a href="/docs/deploy/azure/">Azure</a> · <a href="/docs/deploy/other-hosts/">Fly.io, Render and Railway</a>.</p>
   </section>
 
   {{#if github}}

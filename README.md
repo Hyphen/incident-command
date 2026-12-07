@@ -1,6 +1,6 @@
 # Incident Command
 
-> Open source incident command: a beautiful, skinnable status page, a management portal for your team, and an MCP server so AI agents can run the whole thing. Deploy it anywhere.
+> Agent-based incident command. Status page, notifications and MCP in one open source server.
 
 [![tests](https://github.com/jaredwray/incident-command/actions/workflows/tests.yml/badge.svg)](https://github.com/jaredwray/incident-command/actions/workflows/tests.yml)
 [![docker](https://img.shields.io/docker/v/jaredwray/incident-command?sort=semver&label=docker)](https://hub.docker.com/r/jaredwray/incident-command)

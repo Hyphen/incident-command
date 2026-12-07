@@ -17,6 +17,8 @@ The repository is a pnpm workspace.
 
 `AGENTS.md` is the project guide for coding agents, and it is also a good summary for people. It describes the code layout, the conventions and the writing style.
 
+The [Contribute section](https://incident-command.org/docs/contribute/architecture/) of the documentation site describes the architecture and tells how to add a store adapter.
+
 ## Set up
 
 You need Node.js 24 and pnpm. Run `corepack enable` to get the pnpm version from `package.json`.

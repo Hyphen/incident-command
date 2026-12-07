@@ -11,9 +11,11 @@ export const options: Partial<DoculaOptions> = {
 	githubPath: "jaredwray/incident-command",
 	siteTitle: "Incident Command",
 	siteDescription:
-		"Open source status page, management portal and MCP server. Deploy it anywhere.",
+		"Agent-based incident command. Status page, notifications and MCP in one open source server.",
 	siteUrl: "https://incident-command.org",
-	// site/README.md is the home page. The repository README is for GitHub.
+	// templates/modern/includes/home.hbs holds the home page content. docula
+	// does not render site/README.md, because the site has docs. Do not copy
+	// the repository README into the site: that README is for GitHub.
 	autoReadme: false,
 	// The root .gitignore ignores .cache, so docula does not write a .gitignore.
 	autoUpdateIgnores: false,
@@ -39,5 +41,6 @@ export const options: Partial<DoculaOptions> = {
 		{ name: "Agents and MCP", path: "agents", order: 5 },
 		{ name: "Reference", path: "reference", order: 6 },
 		{ name: "Theming", path: "theming", order: 7 },
+		{ name: "Contribute", path: "contribute", order: 8 },
 	],
 };

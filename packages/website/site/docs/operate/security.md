@@ -60,3 +60,8 @@ Read [Secrets and key rotation](/docs/operate/secrets/).
 - The image runs as the unprivileged `node` user.
 - The release workflow builds the image from the release tag and tests it before the push. Docker Hub keeps provenance and SBOM attestations for each image.
 - The server action key of the public image is public. Read [The prebuilt image](/docs/operate/secrets/#the-prebuilt-image).
+
+## The project
+
+- The [security policy](https://github.com/jaredwray/incident-command/blob/main/SECURITY.md) tells how to report a vulnerability. It also lists the measures that protect the repository and the release.
+- [DEFENSE_IN_DEPTH.md](https://github.com/jaredwray/incident-command/blob/main/DEFENSE_IN_DEPTH.md) is the checklist for the hardening of the repository. It covers the dependencies, the GitHub Actions workflows, the security tools and the repository settings.
