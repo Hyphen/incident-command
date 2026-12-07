@@ -1,23 +1,22 @@
-name: deploy-website
+name: release
 
-# Builds the documentation site (packages/website) with docula and deploys it
-# to https://incident-command.org. A Cloudflare Worker serves the static
-# files (packages/website/wrangler.jsonc).
+# Runs for each published GitHub release, and on a manual run
+# ("Run workflow" on the Actions tab). At this time, it deploys only the
+# public documentation site (packages/website) to https://incident-command.org.
+# release-docker.yml publishes the Docker image.
+#
+# The site is built with docula. A Cloudflare Worker serves the static files
+# (packages/website/wrangler.jsonc).
 #
 # The "website" GitHub environment holds the Cloudflare credentials:
 #   CLOUDFLARE_API_TOKEN   secret: API token that can deploy Workers and add a
 #                          custom domain on the incident-command.org zone
 #   CLOUDFLARE_ACCOUNT_ID  secret: the Cloudflare account ID
 #
-# docula reads the GitHub releases for the changelog with GITHUB_TOKEN. A
-# published release starts a deploy, so the changelog shows the release.
+# docula reads the GitHub releases for the changelog with GITHUB_TOKEN, so the
+# changelog shows the new release.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "packages/website/**"
-      - ".github/workflows/deploy-website.yml"
   release:
     types: [published]
   workflow_dispatch:
@@ -39,12 +38,11 @@ jobs:
       name: website
       url: https://incident-command.org
     steps:
-      # A release event points at the release tag. The site always shows the
-      # docs on main.
-      - name: Checkout main
+      # A release checks out the release tag. A manual run checks out the
+      # branch or tag that you select in "Run workflow".
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           persist-credentials: false
 
       - name: Install Socket Firewall

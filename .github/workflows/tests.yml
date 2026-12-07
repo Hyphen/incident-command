@@ -74,8 +74,8 @@ jobs:
           directory: ./packages/app/coverage
           fail_ci_if_error: false
 
-  # Build the documentation site and check its links. deploy-website.yml
-  # deploys it from main.
+  # Build the documentation site and check its links. release.yaml
+  # deploys it for each published release.
   website:
     runs-on: ubuntu-latest
     timeout-minutes: 15

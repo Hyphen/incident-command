@@ -72,7 +72,7 @@ Each page is a Markdown file in `packages/website/site/docs/<section>/`. The fro
 A maintainer publishes a GitHub release with a tag such as `v1.2.3`. These workflows then run:
 
 - `release-docker.yml` builds the image from the tag, runs a smoke test and pushes `jaredwray/incident-command` to Docker Hub. It needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets in the `docker-hub` environment.
-- `deploy-website.yml` deploys the documentation site, so the changelog shows the release. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in the `website` environment.
+- `release.yaml` deploys the documentation site, so the changelog shows the release. To deploy the site again without a release, run the workflow from the Actions tab. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in the `website` environment.
 
 Put an "Upgrade notes" heading in the release notes when operators must do work for the release.
 
@@ -137,7 +137,7 @@ If the Worker does not exist yet, wrangler asks to create it. A new secret makes
 
 ### Documentation site
 
-The `deploy-website.yml` workflow deploys the documentation site to <https://incident-command.org>. The Worker config is `packages/website/wrangler.jsonc`. Set up the `website` GitHub environment as in steps 2 to 4 above, without the server action key. The API token needs Account > Workers Scripts > Edit and Zone > Workers Routes > Edit for `incident-command.org`.
+The `release.yaml` workflow deploys the documentation site to <https://incident-command.org> for each published release and on a manual run. The Worker config is `packages/website/wrangler.jsonc`. Set up the `website` GitHub environment as in steps 2 to 4 above, without the server action key. The API token needs Account > Workers Scripts > Edit and Zone > Workers Routes > Edit for `incident-command.org`.
 
 ## Security
 

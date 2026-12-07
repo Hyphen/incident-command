@@ -2,8 +2,8 @@
 // A Worker with static assets serves the docula output in ./dist.
 //   pnpm website:build                     build the site into packages/website/dist
 //   pnpm website:deploy                    deploy it (needs CLOUDFLARE_API_TOKEN)
-// .github/workflows/deploy-website.yml deploys it on each push to main that
-// changes packages/website, and on each published release (for the changelog).
+// .github/workflows/release.yaml deploys it on each published release and on
+// a manual run of the workflow.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "incident-command-website",
