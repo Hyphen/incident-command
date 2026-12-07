@@ -56,10 +56,15 @@ One Next.js server runs all three parts. You can run it on any container host. T
 | ------------------------------------- | --------------------------------------------------------------------------- |
 | Try Incident Command on your computer | [Quick start](/docs/getting-started/quick-start/)                           |
 | Learn the words that the docs use     | [Concepts](/docs/getting-started/concepts/)                                 |
-| Run it in production                  | [Choose a platform](/docs/deploy/choose-a-platform/)                        |
+| Run your first incident               | [Your first incident](/docs/getting-started/first-incident/)                |
+| Get answers to common questions       | [FAQ](/docs/getting-started/faq/)                                           |
+| Run it in production                  | [Choose a platform](/docs/deploy/choose-a-platform/) and the [production checklist](/docs/operate/production-checklist/) |
+| Find the cause of a problem           | [Troubleshooting](/docs/operate/troubleshooting/)                           |
 | Use the portal                        | [Portal tour and roles](/docs/guide/portal/)                                |
 | Connect an AI agent                   | [Connect an agent](/docs/agents/connect/)                                   |
-| Integrate with the API                | [REST API](/api/) and [Public endpoints](/docs/reference/public-endpoints/) |
+| Open incidents from a monitor         | [Alerts from a monitor](/docs/agents/monitor-alerts/)                       |
+| Integrate with the API                | [REST API guide](/docs/reference/rest-api/) and [Public endpoints](/docs/reference/public-endpoints/) |
+| Change the code                       | [Architecture](/docs/contribute/architecture/)                              |
 
 ## License
 
