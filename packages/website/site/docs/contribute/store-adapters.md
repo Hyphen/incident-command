@@ -48,9 +48,11 @@ With `options.where`, the update is conditional. The adapter replaces the docume
 
 ### Indexes
 
+Only `CachedStore` reads the read options (`{ consistent: true }`). It does not give them to the adapter, so an adapter can ignore that parameter.
+
 `INDEXES` in `types.ts` lists the secondary indexes of each collection. An index with `unique: true` must refuse a duplicate value with `ConflictError`, on `insert` and on `update`. The memory adapter also obeys the unique indexes, so all adapters behave the same.
 
-## The existing adapters
+## The adapters in the repository
 
 | Adapter    | File                          | How it keeps the data                                                                                                    |
 | ---------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -90,7 +92,7 @@ An adapter must throw when the database is not available. Do not return empty re
 2. In `connect()`, make a table or collection for each name in `COLLECTIONS`, and an index for each entry in `INDEXES`. Make `connect()` safe to run at each start.
 3. Throw `ConflictError` from `src/lib/errors.ts` for a duplicate `id` or a duplicate unique value.
 4. Add the kind to `StoreKind` and to the `STORE` values in `src/lib/config.ts`. If the database has its own URI scheme, add the scheme to `detectStoreKind()`.
-5. Add a `case` to `createBaseStore()`. Load the adapter with a dynamic `import()`.
+5. Add a `case` to `createBaseStore()`. Load the adapter with a dynamic `import()`. Without the `case`, the server uses the memory store and shows no error.
 6. Add the test file. See [Run the contract tests](#run-the-contract-tests).
 7. Update [Databases](/docs/operate/databases/) and [Environment variables](/docs/reference/environment-variables/).
 
@@ -125,6 +127,6 @@ Obey these rules for the tests:
 - Use no external service. The PostgreSQL tests use [PGlite](https://pglite.dev) in the process. The MongoDB tests use [mongodb-memory-server](https://github.com/typegoose/mongodb-memory-server). Use an in-process server or an emulator in the same way.
 - Empty the database before each test. For example, `test/store/postgres.test.ts` drops and makes the schema again.
 - Compare the query results with `MemoryStore`. `test/store/postgres.test.ts` and `test/store/mongo.test.ts` run a list of queries on the two stores and expect the same results.
-- Keep the coverage of `src` at 100%. Add tests for the code that only your adapter has, for example the code that changes a database error into a `ConflictError`.
+- Keep the coverage of `src` at 100%. Add tests for the code that only your adapter has. An example is the code that changes a database error into a `ConflictError`.
 
 Run the tests from the repository root with `pnpm test`.

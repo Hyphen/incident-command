@@ -1,7 +1,7 @@
 ---
 title: Your first incident
 navTitle: Your first incident
-description: A tutorial on the demo server. Add a service, declare an incident, post updates, resolve it, and see the result on the status page, the history, the RSS feed and the Markdown pages.
+description: A tutorial on the demo server. Declare an incident, post updates and resolve it. Then see the result on the public pages.
 order: 3
 ---
 
@@ -9,8 +9,8 @@ This tutorial shows the full life of an incident. You add a service, declare an 
 
 ## Before you start
 
-- Start the demo server. Follow [Run the image with demo data](/docs/getting-started/quick-start/#run-the-image-with-demo-data).
-- Create the first admin at `http://localhost:3000/manage/setup`, and sign in.
+- Do all the steps of [Run the image with demo data](/docs/getting-started/quick-start/#run-the-image-with-demo-data). The last steps create the first admin and set up the authenticator.
+- Sign in to the portal.
 
 The demo server uses the memory store. All your changes go away when the container stops. The demo has no subscribers, so this tutorial sends no notifications.
 
@@ -92,12 +92,12 @@ Each public page now shows the incident.
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `http://localhost:3000`                | The banner shows "We're fully operational". The incident is in **Recent incidents**.                             |
 | The incident page                      | The four posts under **Updates**. On the portal incident page, select **View public page** to open it.          |
-| `http://localhost:3000/history`        | The incident in the list of this month, with the demo incidents.                                                 |
+| `http://localhost:3000/history`        | The incident under the heading of this month. The demo incidents are under the months when they occurred.       |
 | `http://localhost:3000/feed.xml`       | One RSS item for each post of the incident.                                                                      |
 | `http://localhost:3000/llms.txt`       | The status page in Markdown. The incident is under "Recent incidents".                                           |
-| `/incidents/{id}.md`                   | The incident in Markdown, with all the posts. Use the id from the address of the incident page.                  |
+| `http://localhost:3000/incidents/{id}.md` | The incident in Markdown, with all the posts. Use the id from the address of the incident page.                  |
 
-The uptime bar of **Search** for today shows **Degraded performance**. Degraded performance counts as uptime, so the uptime percentage stays at 100%. Read [How incidents change uptime](/docs/guide/incidents/#how-incidents-change-uptime).
+The uptime bar of **Search** for today (UTC) shows **Degraded performance**. Degraded performance counts as uptime, so the uptime percentage stays at 100%. Read [How incidents change uptime](/docs/guide/incidents/#how-incidents-change-uptime).
 
 ## Next steps
 

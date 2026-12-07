@@ -62,7 +62,7 @@ One Next.js server runs all three parts. You can run it on any container host. T
 | Find the cause of a problem           | [Troubleshooting](/docs/operate/troubleshooting/)                           |
 | Use the portal                        | [Portal tour and roles](/docs/guide/portal/)                                |
 | Connect an AI agent                   | [Connect an agent](/docs/agents/connect/)                                   |
-| Open incidents from a monitor         | [Alerts from a monitor](/docs/agents/monitor-alerts/)                       |
+| Open incidents from a monitor         | [Monitors and alerts](/docs/agents/monitor-alerts/)                        |
 | Integrate with the API                | [REST API guide](/docs/reference/rest-api/) and [Public endpoints](/docs/reference/public-endpoints/) |
 | Change the code                       | [Architecture](/docs/contribute/architecture/)                              |
 

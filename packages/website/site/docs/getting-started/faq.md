@@ -1,7 +1,7 @@
 ---
 title: Frequently asked questions
 navTitle: FAQ
-description: Short answers about the license, hosting, monitoring, data storage, agent safety, CPU architecture, security reports and help.
+description: Short answers about the license, the hosted version, monitors, data storage, agent safety, CPU architecture, security reports and help.
 order: 4
 ---
 
@@ -17,7 +17,7 @@ You pay only for the infrastructure that you use: the container host, the databa
 
 No. The project does not sell a hosted service. You run the server on your own infrastructure.
 
-[dev.incident-command.org](https://dev.incident-command.org) is a live example of the code on the `main` branch. Do not use it for a real status page.
+[dev.incident-command.org](https://dev.incident-command.org) is a development server. It runs the code on the `main` branch, and its data can change at any time. Do not use it for a real status page.
 
 ## Does Incident Command monitor my services?
 
@@ -27,9 +27,9 @@ A service status changes in these ways:
 
 - A person declares an incident, posts an update or schedules maintenance in the portal.
 - A person sets the status of a service by hand.
-- An agent or a script uses the MCP server. Your monitoring tool can open an incident or set a service status through it.
+- An agent or a script uses the MCP server. Your monitor or alert tool can open an incident or set a service status through it.
 
-The uptime bars come from the history of these status changes. Read [Monitor alerts](/docs/agents/monitor-alerts/) and [How incidents change the service status](/docs/guide/incidents/#how-incidents-change-the-service-status).
+The uptime bars come from the history of these status changes. Read [Monitors and alerts](/docs/agents/monitor-alerts/) and [How incidents change the service status](/docs/guide/incidents/#how-incidents-change-the-service-status).
 
 ## Can one server show more than one status page?
 
@@ -48,7 +48,7 @@ The server sends notifications through the providers that you add. The server en
 
 An agent can do only what an admin allows. A new agent can read the status page and write notification drafts. It cannot publish or notify subscribers.
 
-- A person must approve each draft. An agent cannot approve a draft, also when it can publish.
+- A person must approve each draft. An agent cannot approve a draft. This rule also applies to an agent that can publish.
 - An admin gives more permissions to each agent separately.
 - The portal records the activity of each agent.
 
@@ -56,11 +56,11 @@ Read [Agent permissions](/docs/agents/permissions/) and [Review notification dra
 
 ## Does it run on Arm processors?
 
-The image is for `linux/amd64` only. On an Arm host, run the image with amd64 emulation, or use an amd64 instance type. A build from source on Arm does not give a correct image, because the two-factor pages fail. Read [CPU architecture](/docs/deploy/choose-a-platform/#cpu-architecture).
+The image is for `linux/amd64` only. On an Arm host, run the image with amd64 emulation, or use an amd64 instance type. A build from source on Arm builds, but the two-factor pages fail. Read [CPU architecture](/docs/deploy/choose-a-platform/#cpu-architecture).
 
 ## How do I upgrade?
 
-Read the release notes, and back up the database. Then change the image tag to the new version and deploy. The server updates the tables and the indexes when it starts. A release that needs work from you has an "Upgrade notes" heading. Read [Upgrades and backups](/docs/operate/upgrades/).
+Read the release notes. Back up the database. Then change the image tag to the new version. Deploy the new version. The server updates the tables and the indexes when it starts. A release that needs work from you has an "Upgrade notes" heading. Read [Upgrades and backups](/docs/operate/upgrades/).
 
 ## How do I report a security problem?
 

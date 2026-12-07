@@ -1,11 +1,11 @@
 ---
 title: Architecture
 navTitle: Architecture
-description: How the Incident Command code is organized, how a request goes from a page, an API route or an MCP tool to the data store, and where the tests are.
+description: The layout of the Incident Command code, the path of a request to the data store, and the location of the tests.
 order: 1
 ---
 
-This page is for contributors. It tells how the code in `packages/app` is organized and how a request goes through it. The [Introduction](/docs/#how-it-works) gives the diagram of the parts. To set up the repository and run the checks, read [CONTRIBUTING.md](https://github.com/jaredwray/incident-command/blob/main/CONTRIBUTING.md).
+This page is for contributors. It shows the layout of the code in `packages/app` and the path of a request through it. The [Introduction](/docs/#how-it-works) gives the diagram of the parts. To set up the repository and run the checks, read [CONTRIBUTING.md](https://github.com/jaredwray/incident-command/blob/main/CONTRIBUTING.md).
 
 ## Code layout
 
