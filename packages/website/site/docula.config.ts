@@ -11,7 +11,7 @@ export const options: Partial<DoculaOptions> = {
 	githubPath: "jaredwray/incident-command",
 	siteTitle: "Incident Command",
 	siteDescription:
-		"Open source status page, management portal and MCP server. Deploy it anywhere.",
+		"Agent-based incident command. Status page, notifications and MCP in one open source server.",
 	siteUrl: "https://incident-command.org",
 	// templates/modern/includes/home.hbs holds the home page content. docula
 	// does not render site/README.md, because the site has docs. Do not copy

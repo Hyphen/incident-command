@@ -1,7 +1,7 @@
 {
 	"name": "@incident-command/app",
 	"version": "0.1.0",
-	"description": "Open source incident command: a skinnable status page, a management portal, and an MCP server so agents can run the whole thing. Deploy anywhere.",
+	"description": "Agent-based incident command. Status page, notifications and MCP in one open source server.",
 	"private": true,
 	"type": "module",
 	"license": "MIT",
