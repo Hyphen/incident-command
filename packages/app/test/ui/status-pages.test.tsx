@@ -109,7 +109,7 @@ describe("status page", () => {
 		expect(screen.queryByRole("img")).not.toBeInTheDocument();
 		expect(
 			screen.getByRole("link", { name: "Incident Command" }),
-		).toHaveAttribute("href", "https://github.com/jaredwray/incident-command");
+		).toHaveAttribute("href", "https://incident-command.org");
 		expect(screen.getByRole("link", { name: "RSS" })).toHaveAttribute(
 			"href",
 			"/feed.xml",

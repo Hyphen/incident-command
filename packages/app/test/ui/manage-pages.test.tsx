@@ -143,7 +143,7 @@ describe("login and setup", () => {
 		);
 		expect(
 			screen.getByRole("link", { name: "Incident Command" }),
-		).toHaveAttribute("href", "https://github.com/jaredwray/incident-command");
+		).toHaveAttribute("href", "https://incident-command.org");
 		page.unmount();
 		await signIn(app, "viewer");
 		expect(await redirectOf(LoginPage(flash()))).toBe("/manage");
@@ -337,7 +337,7 @@ describe("portal layout", () => {
 		);
 		expect(
 			screen.getByRole("link", { name: "Incident Command" }),
-		).toHaveAttribute("href", "https://github.com/jaredwray/incident-command");
+		).toHaveAttribute("href", "https://incident-command.org");
 		expect(
 			nav.queryByRole("link", { name: "Account" }),
 		).not.toBeInTheDocument();
