@@ -8,7 +8,7 @@ export function PoweredBy() {
 			<span>
 				Powered by{" "}
 				<a
-					href="https://github.com/jaredwray/incident-command"
+					href="https://incident-command.org"
 					className="underline-offset-2 hover:underline"
 				>
 					Incident Command

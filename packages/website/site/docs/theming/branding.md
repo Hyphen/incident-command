@@ -62,6 +62,6 @@ The **Custom CSS** field holds a stylesheet. Each page loads it after the theme,
 
 ## The "Powered by" line
 
-By default, the status page and the portal show "Powered by Incident Command" at the bottom. To remove the line from the public pages, clear **Show “Powered by Incident Command” on the public pages**. The setting is on by default. The portal always shows the line.
+By default, the status page and the portal show "Powered by Incident Command" at the bottom. The line links to <https://incident-command.org>. To remove the line from the public pages, clear **Show “Powered by Incident Command” on the public pages**. The setting is on by default. The portal always shows the line.
 
 An agent changes this setting with `showPoweredBy` in the `update_settings` MCP tool. Do not hide the line with custom CSS.
