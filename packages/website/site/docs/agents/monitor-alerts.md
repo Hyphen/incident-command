@@ -1,13 +1,13 @@
 ---
 title: Connect a monitor or an alert tool
 navTitle: Monitors and alerts
-description: Let an uptime monitor, an alert manager or a CI job change a service status and write an incident draft through the MCP server, with a shell script and an API token.
+description: Let an uptime monitor, an alert manager or a CI job change a service status. The page gives a shell script that uses the MCP server and an API token.
 order: 5
 ---
 
 Incident Command does not check your services. It shows the status that a person or an agent gives it. To show an outage when your monitor finds one, connect the monitor to the MCP server. This page shows a shell script that an uptime monitor, an alert manager or a CI job can run.
 
-The script uses only `curl` and `jq`. Each call is one HTTP `POST` to `/api/mcp`. The server is stateless, so the script does not open a session first.
+The script uses only `curl` 7.76 or later and `jq`. Each call is one HTTP `POST` to `/api/mcp`. The server is stateless, so the script does not open a session first.
 
 ## Select what the monitor can do
 
@@ -15,11 +15,11 @@ Give the monitor the smallest set of permissions that it needs. Three levels are
 
 | Level         | Permissions                                                   | Result of an alert                                                                                               |
 | ------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Status only   | `status.read`, `services.set_status`                          | The service status changes on the status page and in the uptime history. No incident. No notification.          |
-| Status, draft | The status permissions, `drafts.read` and `drafts.write`      | The status changes. The script also writes an incident draft. A person approves it, and subscribers then get a notification. |
-| Publish       | The status permissions and `incidents.publish`                 | The script declares a public incident at once. Add `notifications.send` only if the alert must notify subscribers.  |
+| Status only   | `status.read`, `services.set_status`                          | The service status changes on the status page and in the uptime history. The server makes no incident and sends no notification. |
+| Status, draft | The status permissions and `drafts.write`                     | The status changes. The script also writes an incident draft. A person approves it, and subscribers then get a notification. |
+| Publish       | `status.read` and `incidents.publish`                         | The script declares a public incident at once. Add `notifications.send` only if the alert must notify subscribers.  |
 
-We recommend the status and draft level. A false alarm then changes only a status, which the next "up" call clears. No subscriber gets a message until a person reads the draft.
+We recommend the status and draft level. A false alarm then changes only a status, which the next "up" call clears. No subscriber gets a message until a person approves the draft.
 
 The publish level puts the text of the script on the public page with no review. Use it only for alerts that you trust. See [Agent permissions](/docs/agents/permissions/).
 
@@ -27,7 +27,7 @@ The publish level puts the text of the script on the public page with no review.
 
 1. In the portal, open **Agents** and select **New agent**.
 2. Enter a name, for example `Uptime monitor`.
-3. Select the permissions of the level that you chose. The form selects `status.read`, `drafts.read` and `drafts.write` first. Add `services.set_status`.
+3. Select the permissions of the level that you chose. The form selects `status.read`, `drafts.read` and `drafts.write` first. Add `services.set_status`. The script does not use `drafts.read`, so you can clear it.
 4. Select **Create agent**.
 5. On the agent page, go to **Credentials** and select **Create token**.
 6. Copy the token. The page shows it one time.
@@ -88,7 +88,8 @@ case "$state" in
     mcp draft_notification \
       "$(jq -n --arg id "$service" --arg msg "$message" --arg req "$request_id" \
         '{requestId: $req, title: "Service disruption", message: $msg,
-          impact: "major", serviceIds: [$id]}')" | jq -r '.reviewUrl'
+          impact: "major", serviceStatus: "major_outage", serviceIds: [$id]}')" \
+      | jq -r '.reviewUrl'
     ;;
   up)
     mcp set_service_status \
@@ -113,6 +114,8 @@ Configure the monitor to run the script:
 
 Send the review link to the person on call, for example in the alert message. That person opens the link, changes the text if necessary, and selects **Approve and send**. See [Review notification drafts](/docs/guide/drafts/).
 
+If your status page has regions, the draft needs `serviceRegions`. Add `serviceRegions: [{serviceId: $id, regionIds: [...]}]` with the ids from `list_regions`. Without it, the draft call fails with a `bad_request` error, after the status change. See [Agent workflows](/docs/agents/workflows/).
+
 ## Repeated alerts
 
 A monitor often sends the same alert more than one time.
@@ -123,7 +126,8 @@ A monitor often sends the same alert more than one time.
 ## How the status and the incident work together
 
 - The status from the script stays until a different change replaces it.
-- When a person approves the draft, the incident sets the status of its services from its impact.
+- When a person approves the draft, the incident sets the status of its services. The script sends `serviceStatus`, thus the services stay at `major_outage`. Without `serviceStatus`, the status comes from the impact, and `major` gives `partial_outage`.
+- If the service is up before a person approves the draft, discard the draft. An approval after the "up" call changes the service status again.
 - When a person resolves the incident, its services become `operational`. A different open incident keeps the status of its services.
 - An "up" call sets the service to `operational` even when an incident is open. Resolve the incident in the portal when the problem stops.
 
@@ -131,16 +135,16 @@ A monitor often sends the same alert more than one time.
 
 ## Publish an incident directly
 
-With `incidents.publish`, the script can declare and resolve an incident without a person. Replace the `draft_notification` call with `create_incident`:
+With `incidents.publish`, the script can declare and resolve an incident without a person. In the "down" branch, replace the `set_service_status` and `draft_notification` calls with `create_incident`:
 
 ```bash
 incident=$(mcp create_incident \
   "$(jq -n --arg id "$service" --arg msg "$message" \
     '{title: "Service disruption", message: $msg, impact: "major",
-      serviceIds: [$id], notify: false}')" | jq -r '.id')
+      serviceStatus: "major_outage", serviceIds: [$id], notify: false}')" | jq -r '.id')
 ```
 
-Keep the incident id, for example in a file. In the "up" branch, resolve the incident:
+Keep the incident id, for example in a file. In the "up" branch, replace the `set_service_status` call. Resolve the incident:
 
 ```bash
 mcp resolve_incident \
@@ -150,7 +154,8 @@ mcp resolve_incident \
 Obey these rules:
 
 - `create_incident` writes a new incident at each call. Before you declare one, call `list_incidents` with `{"kind": "incident", "open": true}`. Do not declare a second incident for the same alert.
-- Without `notifications.send`, pass `notify: false`. Otherwise the call fails with a `forbidden` error.
+- Without `notifications.send`, pass `notify: false`. Otherwise the call fails with a `forbidden` error. With `notifications.send`, remove `notify: false` to notify subscribers.
+- If your status page has regions, add `serviceRegions` as in the draft call.
 - The incident sets the status of its services. You do not need `set_service_status` in this mode.
 
 ## Responses and errors

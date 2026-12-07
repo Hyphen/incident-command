@@ -33,7 +33,7 @@ The subscriber is confirmed at once, and it gets the next notification. The [Sub
 
 A visitor can also add a webhook URL on the public `/subscribe` page. That subscription starts only after a click on the confirmation link. The channel gets a message with the link, so open the link from the channel.
 
-An agent with `subscribers.manage` can add a webhook with the `add_subscriber` MCP tool. The [REST API](/api/) can also add one. These subscribers get no confirmation.
+An agent with `subscribers.manage` can add a webhook with the `add_subscriber` MCP tool. The [REST API](/docs/reference/rest-api/#add-a-subscriber) can also add one. These subscribers get no confirmation.
 
 ## Limits of Slack and Discord
 

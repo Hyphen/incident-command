@@ -17,7 +17,7 @@ This page lists problems that operators and members report, with the cause and t
 
 | Message                                                                         | Cause                                                                                           | Fix                                                                                                                                 |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `Invalid configuration: ENCRYPTION_KEY: Use at least 32 characters, …`          | `ENCRYPTION_KEY` or a key in `ENCRYPTION_KEY_PREVIOUS` has fewer than 32 characters.            | Make a key with `openssl rand -base64 32`. Read [Encryption key](/docs/operate/secrets/#encryption-key).                              |
+| `Invalid configuration: ENCRYPTION_KEY: Use at least 32 characters, …` or `ENCRYPTION_KEY_PREVIOUS.0: …` | `ENCRYPTION_KEY` or a key in `ENCRYPTION_KEY_PREVIOUS` has fewer than 32 characters.            | Make a key with `openssl rand -base64 32`. Read [Encryption key](/docs/operate/secrets/#encryption-key).                              |
 | `Unsupported DATABASE_URI scheme. Use postgres://, mongodb:// or memory://`     | `DATABASE_URI` starts with a different scheme.                                                  | Use `postgres://`, `postgresql://`, `mongodb://`, `mongodb+srv://` or `memory://`. Read [Databases](/docs/operate/databases/).        |
 | `Invalid configuration: SITE_URL: …`                                            | `SITE_URL` is not a full URL.                                                                   | Write the scheme and the host, for example `https://status.example.com`.                                                            |
 | `Invalid configuration: CACHE_TTL: Invalid duration "…"`                        | A duration setting (`CACHE_TTL`, `SESSION_CACHE_TTL` or `SESSION_TTL`) has a value that is not valid. | Use a value such as `30s`, `5m` or `7d`.                                                                                       |
@@ -61,7 +61,7 @@ When the database is not available at startup, the server tries to start again o
 
 **Fix:**
 
-1. Make sure that the clock of your phone is correct. An authenticator code is valid for 30 seconds.
+1. Make sure that the clock of your phone is correct. An authenticator shows a new code each 30 seconds.
 2. Sign in again with your email and password.
 3. Type the current code from your authenticator, or a recovery code.
 
@@ -114,7 +114,6 @@ Prevent this problem:
 
 ## Other problems
 
-- **`/healthz` returns `"status":"degraded"`:** the database went offline after startup, and the server serves cached data. Read [Health check](/docs/operate/scaling/#health-check).
 - **The status page shows old data:** the read cache keeps data for `CACHE_TTL`. Read [Read cache](/docs/operate/scaling/#read-cache).
 - **The two-factor pages fail on an Arm computer:** the image is for `linux/amd64` only. Read [CPU architecture](/docs/deploy/choose-a-platform/#cpu-architecture).
 - **A webhook to a private address is not sent:** the server sends webhooks only to public addresses by default. Read [Private addresses](/docs/reference/webhooks/#private-addresses).

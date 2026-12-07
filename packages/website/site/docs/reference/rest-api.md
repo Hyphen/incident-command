@@ -1,7 +1,7 @@
 ---
 title: REST API
 navTitle: REST API
-description: Read the status in JSON, and list, add and change subscribers with the Incident Command REST API. Includes curl examples and a status badge.
+description: Read the status in JSON, and list, add and change subscribers with the Incident Command REST API. The page includes curl examples and a status badge.
 order: 4
 ---
 
@@ -9,7 +9,7 @@ This page tells how to use the REST API of an Incident Command server. The [API 
 
 ## What the API does
 
-The REST API has three paths:
+The REST API has four operations on three paths:
 
 | Method  | Path                       | Access                              | What it does                                      |
 | ------- | -------------------------- | ----------------------------------- | ------------------------------------------------- |
@@ -47,7 +47,7 @@ The response has these fields:
 
 | Field                    | Content                                                                                                                       |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `page`                   | The `name` of the page, and its `url` (the **Public URL** setting, or `null`).                                                |
+| `page`                   | The `name` of the page, and its `url` (the **Public URL** setting, else `SITE_URL`, or `null`).                                                |
 | `region`                 | The region of the response, or `null` for the Overview.                                                                       |
 | `regions`                | All regions, each with an `id` and a `name`.                                                                                  |
 | `status.indicator`       | The worst service status on this view: `operational`, `under_maintenance`, `degraded_performance`, `partial_outage` or `major_outage`. |
@@ -82,7 +82,7 @@ curl https://status.example.com/api/v1/subscribers \
   -H "Authorization: Bearer $INCIDENT_COMMAND_TOKEN"
 ```
 
-The response has a `subscribers` list. Each subscriber has an `id`, a `type` (`email`, `sms` or `webhook`), a `target`, `confirmed`, `createdAt` and, when it was confirmed, `confirmedAt`. A subscriber with a service choice also has `serviceIds`. The response has no tokens.
+The response has a `subscribers` list. Each subscriber has an `id`, a `type` (`email`, `sms` or `webhook`), a `target`, `confirmed`, `createdAt`, and `confirmedAt` for a confirmed subscriber. A subscriber with a service choice also has `serviceIds`. The response has no tokens.
 
 ## Add a subscriber
 
@@ -103,7 +103,9 @@ The body has these fields:
 
 The server adds the subscriber as confirmed. The subscriber gets no confirmation message. Get the consent of the person before you add them.
 
-The response is `201` with the new subscriber. The response has a `token` field one time. The token is the secret in the links of the subscriber (confirm, services and unsubscribe). Keep it secret.
+The server does not look for an existing subscriber with the same target. A second request adds a second subscriber, and the target then gets each notification two times. List the subscribers first.
+
+The response is `201` with the new subscriber in a `subscriber` field. The response shows `subscriber.token` one time. The token is the secret in the links of the subscriber (confirm, services and unsubscribe). Keep it secret.
 
 ## Change the services of a subscriber
 
@@ -114,7 +116,7 @@ curl -X PATCH https://status.example.com/api/v1/subscribers/sub_123 \
   -d '{"serviceIds":["svc_123","svc_456"]}'
 ```
 
-The new list replaces the old list. An empty list clears the choice, and all services then send a notification. The response has the subscriber without its token.
+The new list replaces the old list. An empty list clears the choice, and all services then send a notification. The response has the subscriber in a `subscriber` field, without its token.
 
 ## Errors
 
