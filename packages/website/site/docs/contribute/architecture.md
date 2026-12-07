@@ -63,7 +63,7 @@ Thus the portal, the API and the MCP server obey the same rules. A permission ch
 
 1. The handler finds the agent from the bearer token. Without a valid token, it returns `401`.
 2. It calls `createMcpServer()` in `lib/mcp/server.ts` to make a new server for this agent.
-3. `createMcpServer()` registers only the tools that the agent can use. It keeps the other tools in a `denied` map, with the missing permission.
+3. `createMcpServer()` registers only the tools that the agent can use. It puts each other tool in a `denied` map, with the permission that the agent does not have.
 4. A call to a denied tool returns a `forbidden` error that names the permission. The activity log records the call.
 5. The handler closes the server after the response.
 

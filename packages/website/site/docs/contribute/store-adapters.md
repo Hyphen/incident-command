@@ -34,11 +34,11 @@ A `Query` has `where`, `sort`, `limit` and `offset`. Each condition in `where` h
 
 These rules are the same in each adapter:
 
-- `eq null` matches a missing field and a `null` field.
+- `eq null` matches a `null` field and a document that does not have the field.
 - `ne` also matches a document that does not have the field.
-- A range operator (`gt`, `gte`, `lt`, `lte`) never matches a missing field.
+- A range operator (`gt`, `gte`, `lt`, `lte`) never matches a document that does not have the field.
 - A sort on numbers is numeric, not by text.
-- Sort only on fields that each document has. Adapters put missing values in different positions.
+- Sort only on fields that each document has. Adapters do not put the documents without the field in the same position.
 
 ### Updates
 
@@ -78,7 +78,7 @@ An adapter can also move old data in `connect()`. For example, the PostgreSQL ad
 
 - It keeps the reads of the public collections in memory, for example `settings`, `services` and `incidents`. `DEFAULT_CACHED_COLLECTIONS` lists them.
 - A cached read stays fresh for `CACHE_TTL`. After that time, the next read goes to the adapter.
-- When the adapter fails, the wrapper returns the last known value. Thus the status page stays online when the database is offline.
+- For a cached collection, when the adapter fails, the wrapper returns the last known value. Thus the status page stays online when the database is offline.
 - A write goes directly to the adapter and marks the cached reads of that collection stale.
 - A read with `{ consistent: true }` always goes to the adapter.
 
@@ -125,6 +125,6 @@ Obey these rules for the tests:
 - Use no external service. The PostgreSQL tests use [PGlite](https://pglite.dev) in the process. The MongoDB tests use [mongodb-memory-server](https://github.com/typegoose/mongodb-memory-server). Use an in-process server or an emulator in the same way.
 - Empty the database before each test. For example, `test/store/postgres.test.ts` drops and makes the schema again.
 - Compare the query results with `MemoryStore`. `test/store/postgres.test.ts` and `test/store/mongo.test.ts` run a list of queries on the two stores and expect the same results.
-- Keep the coverage of `src` at 100%. Add tests for the code that only your adapter has, for example the error mapping.
+- Keep the coverage of `src` at 100%. Add tests for the code that only your adapter has, for example the code that changes a database error into a `ConflictError`.
 
 Run the tests from the repository root with `pnpm test`.

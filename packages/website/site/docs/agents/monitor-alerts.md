@@ -157,8 +157,8 @@ Obey these rules:
 
 - A tool result is JSON in `result.content[0].text`. The script reads it with `jq '... | fromjson'`.
 - A tool error comes back with HTTP `200` and `result.isError: true`. The text starts with a code, for example `not_found: Service "svc_123" was not found`. See [Results and errors](/docs/agents/tools/#results-and-errors).
-- A tool that the agent cannot use returns a `forbidden` error that names the missing permission.
-- A missing or revoked token gets HTTP `401`. The script then stops with an error from `curl`.
+- A tool that the agent cannot use returns a `forbidden` error. The error names the permission that the agent does not have.
+- A request with no token, a wrong token or a revoked token gets HTTP `401`. The script then stops with an error from `curl`.
 - A request without both `application/json` and `text/event-stream` in `Accept` gets HTTP `406`.
 
 The **Agents** page shows each change that the script makes, and each failed call. See [Activity log](/docs/agents/permissions/#activity-log).

@@ -41,5 +41,6 @@ export const options: Partial<DoculaOptions> = {
 		{ name: "Agents and MCP", path: "agents", order: 5 },
 		{ name: "Reference", path: "reference", order: 6 },
 		{ name: "Theming", path: "theming", order: 7 },
+		{ name: "Contribute", path: "contribute", order: 8 },
 	],
 };
