@@ -101,3 +101,81 @@
 	padding-left: 1.25rem;
 	line-height: 1.7;
 }
+
+/*
+ * The buttons under the hero. They use the button style of the docula template.
+ * The ic-actions row in home.hbs replaces the docula row, so hide the docula row.
+ */
+.home > .home-actions {
+	display: none;
+}
+
+.ic-actions {
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	padding-bottom: 1.5rem;
+}
+
+.ic-actions .home-docs-button {
+	padding: 0.6rem 1.25rem;
+	color: var(--fg);
+	font-size: 1.05rem;
+	text-decoration: none;
+}
+
+.ic-actions .ic-button-primary {
+	border-color: var(--link);
+	background: var(--link);
+	color: var(--bg);
+}
+
+.ic-actions .ic-button-primary:hover {
+	border-color: var(--link);
+	opacity: 0.9;
+}
+
+/* The three steps of the draft review. */
+.ic-home .ic-steps {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: 1rem;
+	margin: 1rem 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: ic-step;
+}
+
+.ic-steps li {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 1.25rem;
+	border: 1px solid var(--border);
+	border-radius: 0.75rem;
+	background: var(--surface);
+	counter-increment: ic-step;
+}
+
+.ic-steps li::before {
+	content: counter(ic-step);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	border-radius: 50%;
+	background: var(--link);
+	color: var(--bg);
+	font-weight: 600;
+}
+
+.ic-steps strong {
+	font-size: 1.05rem;
+}
+
+.ic-steps span {
+	color: var(--muted);
+	line-height: 1.5;
+}

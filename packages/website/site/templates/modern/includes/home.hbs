@@ -6,6 +6,16 @@
   as in the docula template. The styles are in site/variables.css.
 --}}
 <div class="home-content ic-home">
+  {{!-- These buttons replace the docula button row under the hero. variables.css hides that row. --}}
+  <nav class="ic-actions" aria-label="Get started">
+    <a class="home-docs-button ic-button-primary" href="/docs/getting-started/quick-start/">Quick start</a>
+    <a class="home-docs-button" href="{{docsUrl}}">Documentation</a>
+    {{#if hasApi}}
+    <a class="home-docs-button" href="{{apiUrl}}">API Reference</a>
+    {{/if}}
+    <a class="home-docs-button" href="https://dev.incident-command.org">Live example</a>
+  </nav>
+
   <section>
     <img class="ic-home-shot" src="/images/status-page-top.png" alt="The Incident Command status page" width="1100" height="750">
   </section>
@@ -26,6 +36,26 @@
         <span>Give an AI agent its own permissions. It writes drafts, and a person approves them before anything goes out.</span>
       </a>
     </div>
+  </section>
+
+  <section>
+    <h2 class="home-title">Agents with a person in the loop</h2>
+    <p class="ic-note">An AI agent can help with each incident. By default, it cannot publish or notify subscribers alone. It writes a draft, and a person approves the draft.</p>
+    <ol class="ic-steps">
+      <li>
+        <strong>The agent writes a draft</strong>
+        <span>The agent uses the MCP server to write a new incident or an update. The status page does not show it, and subscribers do not get it.</span>
+      </li>
+      <li>
+        <strong>A person reviews it</strong>
+        <span>An editor or an admin opens the draft in the portal and changes the text if necessary.</span>
+      </li>
+      <li>
+        <strong>The person approves it</strong>
+        <span>The portal publishes the draft on the status page and notifies the subscribers.</span>
+      </li>
+    </ol>
+    <p class="ic-note">A new agent can only read the status page and write drafts. An admin can give an agent more permissions, for example to publish. Read <a href="/docs/guide/drafts/">Review notification drafts</a> and <a href="/docs/agents/permissions/">Agent permissions</a>.</p>
   </section>
 
   <section>

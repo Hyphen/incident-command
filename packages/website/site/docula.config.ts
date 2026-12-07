@@ -13,7 +13,9 @@ export const options: Partial<DoculaOptions> = {
 	siteDescription:
 		"Open source status page, management portal and MCP server. Deploy it anywhere.",
 	siteUrl: "https://incident-command.org",
-	// site/README.md is the home page. The repository README is for GitHub.
+	// templates/modern/includes/home.hbs holds the home page content. docula
+	// does not render site/README.md, because the site has docs. Do not copy
+	// the repository README into the site: that README is for GitHub.
 	autoReadme: false,
 	// The root .gitignore ignores .cache, so docula does not write a .gitignore.
 	autoUpdateIgnores: false,
