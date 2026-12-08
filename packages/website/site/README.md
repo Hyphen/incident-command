@@ -14,10 +14,10 @@
 
 ## Try it in one command
 
-Replace `<version>` with a release version from [Docker Hub](https://hub.docker.com/r/jaredwray/incident-command/tags):
+Replace `<version>` with a release version from [Docker Hub](https://hub.docker.com/r/hyphen/incident-command/tags):
 
 ```bash
-docker run --rm -p 3000:3000 -e SEED_DEMO=true -e SETUP_TOKEN=change-me jaredwray/incident-command:<version>
+docker run --rm -p 3000:3000 -e SEED_DEMO=true -e SETUP_TOKEN=change-me hyphen/incident-command:<version>
 ```
 
 Open http://localhost:3000 for the status page and http://localhost:3000/manage/setup to create the first admin. The [quick start](/docs/getting-started/quick-start/) gives more ways to run it.
