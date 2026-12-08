@@ -75,6 +75,7 @@ A maintainer publishes a GitHub release with a tag such as `v1.2.3`. These workf
 
 - `release-docker.yml` builds the image from the tag, runs a smoke test and pushes `jaredwray/incident-command` to Docker Hub. It needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets in the `docker-hub` environment.
 - `release.yaml` deploys the documentation site, so the changelog shows the release. To deploy the site again without a release, run the workflow from the Actions tab. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in the `website` environment.
+- `deploy-production.yml` deploys the release to <https://status.hyphen.ai>. See [Production deploy](#production-deploy).
 
 Put an "Upgrade notes" heading in the release notes when operators must do work for the release.
 
@@ -140,6 +141,31 @@ If the Worker does not exist yet, wrangler asks to create it. A new secret makes
 ### Documentation site
 
 The `release.yaml` workflow deploys the documentation site to <https://incident-command.org> for each published release and on a manual run. The Worker config is `packages/website/wrangler.jsonc`. Set up the `website` GitHub environment as in steps 2 to 4 above, without the server action key. The API token needs Account > Workers Scripts > Edit and Zone > Workers Routes > Edit for `incident-command.org`.
+
+## Production deploy
+
+The `deploy-production.yml` workflow deploys a release to the DigitalOcean App Platform app at <https://status.hyphen.ai>. It runs for each published release. It does not deploy a prerelease, or a release that GitHub does not show as the latest release. The job uses the `production` GitHub environment.
+
+The workflow does these steps:
+
+1. It waits until Docker Hub has the `jaredwray/incident-command:<version>` tag from `release-docker.yml`.
+2. It gets the spec of the app from the DigitalOcean API and changes only the image tag. Then it sends the spec back.
+3. It waits until the deployment is `ACTIVE`. Then it checks `https://status.hyphen.ai/healthz`.
+
+To deploy a specified version, or to go back to an earlier version, run the workflow from the Actions tab. Give the version, such as `1.2.3`. With no version, the workflow deploys the latest release.
+
+### One-time setup
+
+1. Create the app in DigitalOcean as in the [DigitalOcean guide](https://incident-command.org/docs/deploy/digitalocean/). The app must have a service that runs the `incident-command` image from Docker Hub.
+2. Add the `status.hyphen.ai` domain to the app, and set `SITE_URL` to `https://status.hyphen.ai`. The workflow does not change the domain, the database or the environment variables.
+3. Create a DigitalOcean API token with the `app:read` and `app:update` scopes.
+4. In the GitHub repository, open **Settings > Environments** and create the `production` environment. If you add a deployment rule, allow the `main` branch and the `v*` tags.
+5. Add these environment secrets to `production`:
+
+   | Secret                      | Value                                      |
+   | --------------------------- | ------------------------------------------ |
+   | `DIGITALOCEAN_ACCESS_TOKEN` | The API token from step 3.                 |
+   | `DIGITALOCEAN_APP_ID`       | The ID of the app, from `doctl apps list`. |
 
 ## Security
 

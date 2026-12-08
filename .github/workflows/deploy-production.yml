@@ -1,0 +1,271 @@
+name: deploy-production
+
+# Deploys a release of the app to DigitalOcean App Platform. The app is the
+# production instance at https://status.hyphen.ai.
+#
+# The workflow runs for each published GitHub release, and on a manual run
+# ("Run workflow" on the Actions tab).
+#   Release:     deploys the version of the release tag. It does not deploy a
+#                prerelease. It does not deploy a release that GitHub does
+#                not show as the latest release.
+#   Manual run:  deploys the version that you give. With no version, it
+#                deploys the latest release. Use a manual run to go back to
+#                an earlier version.
+#
+# The workflow does not build the image. release-docker.yml pushes
+# jaredwray/incident-command:<version> to Docker Hub for the same release.
+# The "prepare" job waits until Docker Hub has the tag.
+#
+# The "deploy" job gets the spec of the app from the DigitalOcean API. It
+# changes only the image tag and sends the spec back. App Platform then
+# starts a deployment. All other settings of the app (domain, database,
+# environment variables) stay in DigitalOcean. The API returns each secret
+# value in its encrypted form, so the job does not see the secrets of the app.
+#
+# The "production" GitHub environment holds the DigitalOcean credentials:
+#   DIGITALOCEAN_ACCESS_TOKEN  secret: an API token with the app:read and
+#                              app:update scopes
+#   DIGITALOCEAN_APP_ID        secret: the ID of the app (`doctl apps list`)
+#
+# The jobs use curl and jq of the runner, not doctl or third-party actions,
+# so the Actions allowlist does not change.
+# See the "Production deploy" section of CONTRIBUTING.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to deploy, such as 1.2.3. Empty: the latest release."
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  # This job has no secrets. It finds the version and waits for the image.
+  prepare:
+    # A release event does not deploy a prerelease.
+    if: ${{ github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !contains(github.event.release.tag_name, '-')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read # read the latest release
+    env:
+      IMAGE_REPOSITORY: jaredwray/incident-command
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      # The job installs no packages. Each job of this repository installs
+      # Socket Firewall (DEFENSE_IN_DEPTH.md).
+      - name: Install Socket Firewall
+        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        with:
+          mode: firewall-free
+          firewall-version: "1.16.0"
+
+      - name: Find the version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then
+            tag="$RELEASE_TAG"
+          elif [ -n "$INPUT_VERSION" ]; then
+            tag="$INPUT_VERSION"
+          else
+            tag=$(gh api "repos/${REPOSITORY}/releases/latest" --jq .tag_name)
+          fi
+          version="${tag#v}"
+          # The test must match the full string. A line-based test, such as
+          # grep, accepts a value that has a second line.
+          pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if [[ ! "$version" =~ $pattern ]]; then
+            echo "::error::The value is not a version such as 1.2.3 or 1.3.0-rc.1."
+            exit 1
+          fi
+          echo "Version: ${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      # A release starts release-docker.yml at the same time as this workflow.
+      # The image build can take many minutes, so a release run waits a
+      # maximum of 40 minutes. A manual run does one check.
+      - name: Wait for the image on Docker Hub
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          url="https://hub.docker.com/v2/repositories/${IMAGE_REPOSITORY}/tags/${VERSION}"
+          attempts=1
+          if [ "$EVENT_NAME" = "release" ]; then
+            attempts=80
+          fi
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
+            if curl -fsS --max-time 20 -o /dev/null "$url" 2>/dev/null; then
+              echo "Docker Hub has ${IMAGE_REPOSITORY}:${VERSION}."
+              exit 0
+            fi
+            if [ "$attempt" -ge "$attempts" ]; then
+              break
+            fi
+            sleep 30
+          done
+          echo "::error::Docker Hub does not have ${IMAGE_REPOSITORY}:${VERSION}. Examine the release-docker run."
+          exit 1
+
+      # A release of an earlier version line must not replace a later version
+      # in production. A manual run always deploys.
+      - name: Decide if the version deploys
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          deploy=true
+          if [ "$EVENT_NAME" = "release" ]; then
+            latest=$(gh api "repos/${REPOSITORY}/releases/latest" --jq .tag_name || true)
+            if [ "$latest" != "$RELEASE_TAG" ]; then
+              echo "::notice::${RELEASE_TAG} is not the latest release (${latest}). The workflow does not deploy it."
+              deploy=false
+            fi
+          fi
+          echo "deploy=${deploy}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.deploy == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: {}
+    # One deploy at a time. Do not cancel a deploy that is in progress.
+    # The group is on this job only, so a "prepare" job that waits for an
+    # image does not stop a manual run.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://status.hyphen.ai
+    env:
+      SITE_URL: https://status.hyphen.ai
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Install Socket Firewall
+        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        with:
+          mode: firewall-free
+          firewall-version: "1.16.0"
+
+      # The step does not print the spec. A deployment that does not become
+      # ACTIVE fails the job. App Platform then keeps the previous deployment.
+      - name: Deploy the version and wait for the deployment
+        env:
+          DIGITALOCEAN_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+          DIGITALOCEAN_APP_ID: ${{ secrets.DIGITALOCEAN_APP_ID }}
+        run: |
+          if [ -z "$DIGITALOCEAN_ACCESS_TOKEN" ] || [ -z "$DIGITALOCEAN_APP_ID" ]; then
+            echo "::error::Set the DIGITALOCEAN_ACCESS_TOKEN and DIGITALOCEAN_APP_ID secrets in the production environment."
+            exit 1
+          fi
+          app_url="https://api.digitalocean.com/v2/apps/${DIGITALOCEAN_APP_ID}"
+          work="${RUNNER_TEMP}/deploy-production"
+          mkdir -p "$work"
+
+          # api OUTPUT_FILE CURL_ARGUMENTS...
+          api() {
+            output="$1"
+            shift
+            if ! curl --fail-with-body -sS --retry 3 --max-time 60 \
+              -H "Authorization: Bearer ${DIGITALOCEAN_ACCESS_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --output "$output" "$@"; then
+              echo "::error::The DigitalOcean API request failed."
+              jq -r '.message // empty' "$output" 2>/dev/null || true
+              exit 1
+            fi
+          }
+
+          api "$work/app.json" "$app_url"
+          current=$(jq -r '[.app.spec.services[]? | select(.image.repository == "incident-command") | .image.tag] | first // ""' "$work/app.json")
+          if [ -z "$current" ]; then
+            echo "::error::The app has no service that runs the incident-command image."
+            exit 1
+          fi
+          echo "Current version: ${current}"
+
+          if [ "$current" = "$VERSION" ]; then
+            # The spec has the version already, and an equal spec starts no
+            # deployment. Start a new deployment of the version.
+            api "$work/result.json" -X POST --data '{"force_build":true}' "$app_url/deployments"
+            deployment=$(jq -r '.deployment.id // ""' "$work/result.json")
+          else
+            jq --arg tag "$VERSION" \
+              '{spec: (.app.spec | ((.services[]? | select(.image.repository == "incident-command") | .image.tag) = $tag))}' \
+              "$work/app.json" > "$work/update.json"
+            api "$work/result.json" -X PUT --data "@$work/update.json" "$app_url"
+            deployment=$(jq -r '.app.pending_deployment.id // .app.in_progress_deployment.id // ""' "$work/result.json")
+            # If the response has no deployment ID, read the app again.
+            attempt=0
+            while [ -z "$deployment" ] && [ "$attempt" -lt 6 ]; do
+              attempt=$((attempt + 1))
+              sleep 5
+              api "$work/app.json" "$app_url"
+              deployment=$(jq -r '.app.pending_deployment.id // .app.in_progress_deployment.id // ""' "$work/app.json")
+            done
+          fi
+          if [ -z "$deployment" ]; then
+            echo "::error::DigitalOcean did not return a deployment ID."
+            exit 1
+          fi
+          echo "Deployment: ${deployment}"
+
+          attempt=0
+          while [ "$attempt" -lt 80 ]; do
+            attempt=$((attempt + 1))
+            api "$work/deployment.json" "$app_url/deployments/${deployment}"
+            phase=$(jq -r '.deployment.phase // "UNKNOWN"' "$work/deployment.json")
+            echo "Deployment phase: ${phase}"
+            case "$phase" in
+              ACTIVE)
+                echo "Deployed version ${VERSION} to ${SITE_URL}." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+                ;;
+              ERROR | CANCELED | SUPERSEDED)
+                echo "::error::The deployment stopped in the ${phase} phase. Examine the deployment logs in DigitalOcean."
+                exit 1
+                ;;
+            esac
+            sleep 15
+          done
+          echo "::error::The deployment did not become ACTIVE in 20 minutes."
+          exit 1
+
+      # This check uses the public domain, so it also tests the domain and
+      # the certificate. "degraded" means that the database is offline.
+      - name: Check /healthz on the public domain
+        run: |
+          health=""
+          attempt=0
+          while [ "$attempt" -lt 20 ]; do
+            attempt=$((attempt + 1))
+            if health=$(curl -fsS --max-time 10 "${SITE_URL}/healthz" 2>/dev/null); then
+              status=$(printf '%s' "$health" | jq -r '.status // ""' 2>/dev/null || true)
+              if [ "$status" = "ok" ]; then
+                echo "/healthz: ${health}"
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "::error::${SITE_URL}/healthz did not report ok. Last answer: ${health}"
+          exit 1
