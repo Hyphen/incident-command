@@ -56,7 +56,6 @@ jobs:
       IMAGE_REPOSITORY: jaredwray/incident-command
     outputs:
       version: ${{ steps.version.outputs.version }}
-      deploy: ${{ steps.decide.outputs.deploy }}
     steps:
       # The job installs no packages. Each job of this repository installs
       # Socket Firewall (DEFENSE_IN_DEPTH.md).
@@ -123,34 +122,12 @@ jobs:
           echo "::error::Docker Hub does not have ${IMAGE_REPOSITORY}:${VERSION} (last HTTP status: ${code}). Examine the release-docker run."
           exit 1
 
-      # A release of an earlier version line must not replace a later version
-      # in production. A manual run always deploys. If the request for the
-      # latest release fails, the step fails. Thus a release does not stay
-      # undeployed with a successful run.
-      - name: Decide if the version deploys
-        id: decide
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          deploy=true
-          if [ "$EVENT_NAME" = "release" ]; then
-            latest=$(gh api "repos/${REPOSITORY}/releases/latest" --jq .tag_name)
-            if [ "$latest" != "$RELEASE_TAG" ]; then
-              echo "::notice::${RELEASE_TAG} is not the latest release (${latest}). The workflow does not deploy it."
-              deploy=false
-            fi
-          fi
-          echo "deploy=${deploy}" >> "$GITHUB_OUTPUT"
-
   deploy:
     needs: prepare
-    if: ${{ needs.prepare.outputs.deploy == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions: {}
+    permissions:
+      contents: read # read the latest release
     # One deploy at a time. Do not cancel a deploy that is in progress.
     # The group is on this job only, so a "prepare" job that waits for an
     # image does not stop a manual run.
@@ -170,9 +147,33 @@ jobs:
           mode: firewall-free
           firewall-version: "1.16.0"
 
+      # A release of an earlier version line must not replace a later version
+      # in production. This check is in the deploy job, after the concurrency
+      # group. Thus a newer release that deploys first stops an older release
+      # that waits. A manual run always deploys. If the request for the latest
+      # release fails, the step fails.
+      - name: Decide if the version deploys
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          deploy=true
+          if [ "$EVENT_NAME" = "release" ]; then
+            latest=$(gh api "repos/${REPOSITORY}/releases/latest" --jq .tag_name)
+            if [ "$latest" != "$RELEASE_TAG" ]; then
+              echo "::notice::${RELEASE_TAG} is not the latest release (${latest}). The workflow does not deploy it."
+              deploy=false
+            fi
+          fi
+          echo "deploy=${deploy}" >> "$GITHUB_OUTPUT"
+
       # The step does not print the spec. A deployment that does not become
       # ACTIVE fails the job. App Platform then keeps the previous deployment.
       - name: Deploy the version and wait for the deployment
+        if: ${{ steps.decide.outputs.deploy == 'true' }}
         env:
           DIGITALOCEAN_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
           DIGITALOCEAN_APP_ID: ${{ secrets.DIGITALOCEAN_APP_ID }}
@@ -257,6 +258,7 @@ jobs:
       # This check uses the public domain, so it also tests the domain and
       # the certificate. "degraded" means that the database is offline.
       - name: Check /healthz on the public domain
+        if: ${{ steps.decide.outputs.deploy == 'true' }}
         run: |
           health=""
           attempt=0
