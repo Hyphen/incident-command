@@ -12,13 +12,13 @@ This page shows three ways to run Incident Command on your computer. Each way en
 This is the fastest way to see the product. It uses the in-memory store, so the data goes away when the container stops.
 
 1. Install Docker.
-2. Start the container. Replace `<version>` with a release version, for example `1.2.3`. The [Docker Hub page](https://hub.docker.com/r/jaredwray/incident-command/tags) lists the versions.
+2. Start the container. Replace `<version>` with a release version, for example `1.2.3`. The [Docker Hub page](https://hub.docker.com/r/hyphen/incident-command/tags) lists the versions.
 
    ```bash
    docker run --rm -p 3000:3000 \
      -e SEED_DEMO=true \
      -e SETUP_TOKEN=change-me \
-     jaredwray/incident-command:<version>
+     hyphen/incident-command:<version>
    ```
 
 3. Open http://localhost:3000 to see the status page with demo services and incidents.
