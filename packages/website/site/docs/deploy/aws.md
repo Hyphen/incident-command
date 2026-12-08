@@ -9,10 +9,12 @@ This guide runs the app on Amazon ECS Fargate, or on AWS App Runner for current 
 
 > AWS App Runner is closed to new customers. Current customers can continue to use it and create new services. For new customers, AWS recommends [Amazon ECS Express Mode](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html). This guide gives the full steps for ECS Fargate.
 
-The repository has two files for this guide:
+The repository has these files for this guide:
 
 - [`deploy/aws/iam-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/iam-policy.json): the SES and Secrets Manager permissions.
 - [`deploy/aws/ecs-task-definition.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/ecs-task-definition.json): the ECS task definition.
+- [`deploy/aws/github-deploy-trust-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/github-deploy-trust-policy.json): the trust policy of a role for a deploy from GitHub Actions.
+- [`deploy/aws/github-deploy-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/github-deploy-policy.json): the permissions of that role.
 
 ## Before you start
 
@@ -169,8 +171,11 @@ TG_ARN=$(aws elbv2 create-target-group --name incident-command --protocol HTTP -
 aws ecs create-service --cluster incident-command --service-name incident-command \
   --task-definition incident-command --desired-count 1 --launch-type FARGATE \
   --network-configuration 'awsvpcConfiguration={subnets=[subnet-AAA,subnet-BBB],securityGroups=[sg-APP],assignPublicIp=DISABLED}' \
-  --load-balancers targetGroupArn=$TG_ARN,containerName=app,containerPort=3000
+  --load-balancers targetGroupArn=$TG_ARN,containerName=app,containerPort=3000 \
+  --deployment-configuration 'deploymentCircuitBreaker={enable=true,rollback=true}'
 ```
+
+The deployment circuit breaker stops a deployment whose tasks do not start. Then ECS starts the previous revision again.
 
 ### App Runner
 

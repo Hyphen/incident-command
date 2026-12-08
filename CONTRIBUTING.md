@@ -144,28 +144,100 @@ The `release.yaml` workflow deploys the documentation site to <https://incident-
 
 ## Production deploy
 
-The `deploy-production.yml` workflow deploys a release to the DigitalOcean App Platform app at <https://status.hyphen.ai>. It runs for each published release. It does not deploy a prerelease, or a release that GitHub does not show as the latest release. The job uses the `production` GitHub environment.
+The `deploy-production.yml` workflow deploys a release to the Amazon ECS service at <https://status.hyphen.ai>. The service runs on Fargate behind an Application Load Balancer. The workflow runs for each published release. It does not deploy a prerelease, or a release that GitHub does not show as the latest release. The job uses the `production` GitHub environment.
 
 The workflow does these steps:
 
 1. It waits until Docker Hub has the `jaredwray/incident-command:<version>` tag from `release-docker.yml`.
-2. It gets the spec of the app from the DigitalOcean API and changes only the image tag. Then it sends the spec back.
-3. It waits until the deployment is `ACTIVE`. Then it checks `https://status.hyphen.ai/healthz`.
+2. It gets an OIDC token from GitHub. AWS STS exchanges the token for temporary credentials of the deploy role. The repository holds no AWS access keys.
+3. It reads the task definition of the service and registers a new revision. The new revision changes only the image tag of the `app` container.
+4. It updates the service and waits until the ECS deployment is `COMPLETED`. If the deployment fails, the job fails. The deployment circuit breaker then starts the previous revision again.
+5. It checks `https://status.hyphen.ai/healthz`.
 
-To deploy a specified version, or to go back to an earlier version, run the workflow from the Actions tab. Give the version, such as `1.2.3`. With no version, the workflow deploys the latest release.
+The workflow does not change the load balancer, the database, the environment variables or the secrets. Change these items in AWS.
+
+### Before you publish a release
+
+1. Read the "Upgrade notes" of the release.
+2. If the release needs a new environment variable or secret, add it to the task definition and update the service. The workflow copies the current task definition, so the new version starts with the change.
+3. Make sure that you can restore the database to its state before the release. RDS automated backups give a restore to a point in time. You can also make a snapshot:
+
+   ```bash
+   aws rds create-db-snapshot --db-instance-identifier incident-command-db \
+     --db-snapshot-identifier incident-command-before-1-2-3
+   aws rds wait db-snapshot-available --db-snapshot-identifier incident-command-before-1-2-3
+   ```
+
+4. Publish the release.
+
+The workflow does not make a snapshot. A snapshot needs more AWS permissions for the deploy role, and automated backups give the same protection.
+
+### Deploy a specified version
+
+Run the workflow from the Actions tab. Give the version, such as `1.2.3`. With no version, the workflow deploys the latest release. A run with the version that is in production starts new tasks of that version.
+
+### Go back to an earlier version
+
+A manual run with an earlier version changes only the image. It does not change the data. A new version can change the stored data when it starts, and an earlier version can then fail to read the data. See [Upgrades and backups](https://incident-command.org/docs/operate/upgrades/).
+
+If the release notes show no data change, run the workflow with the earlier version. If not, do these steps:
+
+1. Restore the backup that you made before the upgrade. RDS restores a snapshot or a point in time into a new database instance.
+2. Put the address of the new instance in the `incident-command/database-url` secret.
+3. Run the workflow with the earlier version. The new tasks read the secret when they start.
+4. Make sure that the status page shows the correct data. Then delete the old database instance.
+
+The restore removes the data that the app wrote after the backup.
+
+The circuit breaker also starts the previous revision after a deployment that fails. If the new version changed the data before the failure, the previous revision can fail too. Then do the steps above.
 
 ### One-time setup
 
-1. Create the app in DigitalOcean as in the [DigitalOcean guide](https://incident-command.org/docs/deploy/digitalocean/). The app must have a service that runs the `incident-command` image from Docker Hub.
-2. Add the `status.hyphen.ai` domain to the app, and set `SITE_URL` to `https://status.hyphen.ai`. The workflow does not change the domain, the database or the environment variables.
-3. Create a DigitalOcean API token with the `app:read` and `app:update` scopes.
-4. In the GitHub repository, open **Settings > Environments** and create the `production` environment. If you add a deployment rule, allow the `main` branch and the `v*` tags.
-5. Add these environment secrets to `production`:
+1. Create the ECS service as in the [AWS guide](https://incident-command.org/docs/deploy/aws/). The container must have the name `app` and must run the `jaredwray/incident-command` image from Docker Hub.
+2. Point the `status.hyphen.ai` domain at the load balancer, and set `SITE_URL` to `https://status.hyphen.ai`.
+3. Enable the deployment circuit breaker with rollback:
 
-   | Secret                      | Value                                      |
-   | --------------------------- | ------------------------------------------ |
-   | `DIGITALOCEAN_ACCESS_TOKEN` | The API token from step 3.                 |
-   | `DIGITALOCEAN_APP_ID`       | The ID of the app, from `doctl apps list`. |
+   ```bash
+   aws ecs update-service --cluster incident-command --service incident-command \
+     --deployment-configuration 'deploymentCircuitBreaker={enable=true,rollback=true}'
+   ```
+
+4. Enable RDS automated backups:
+
+   ```bash
+   aws rds modify-db-instance --db-instance-identifier incident-command-db \
+     --backup-retention-period 7 --apply-immediately
+   ```
+
+5. Add GitHub as an OIDC identity provider of the AWS account. Do this step one time for each account:
+
+   ```bash
+   aws iam create-open-id-connect-provider \
+     --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
+   ```
+
+6. Edit [`deploy/aws/github-deploy-trust-policy.json`](deploy/aws/github-deploy-trust-policy.json). Replace `ACCOUNT_ID`. Replace `GITHUB_OWNER/GITHUB_REPOSITORY` with `Hyphen/incident-command`. The role then accepts only jobs that use the `production` environment of this repository.
+7. Edit [`deploy/aws/github-deploy-policy.json`](deploy/aws/github-deploy-policy.json). Replace `ACCOUNT_ID` and `REGION`. Make sure that the service ARN and the two role ARNs are those of your service.
+8. Create the deploy role:
+
+   ```bash
+   aws iam create-role --role-name incident-command-github-deploy \
+     --assume-role-policy-document file://deploy/aws/github-deploy-trust-policy.json
+   aws iam put-role-policy --role-name incident-command-github-deploy \
+     --policy-name deploy --policy-document file://deploy/aws/github-deploy-policy.json
+   ```
+
+9. In the GitHub repository, open **Settings > Environments** and create the `production` environment. Under **Deployment branches and tags**, select **Selected branches and tags**. Allow the `main` branch and the `v*` tags. This rule is necessary, because each job that uses the environment can assume the deploy role.
+10. Add these settings to the `production` environment:
+
+    | Name           | Type     | Value                                                 |
+    | -------------- | -------- | ----------------------------------------------------- |
+    | `AWS_ROLE_ARN` | Secret   | The ARN of the `incident-command-github-deploy` role. |
+    | `AWS_REGION`   | Variable | The AWS region of the service, such as `us-east-1`.   |
+    | `ECS_CLUSTER`  | Variable | The name of the ECS cluster.                          |
+    | `ECS_SERVICE`  | Variable | The name of the ECS service.                          |
+
+Do not commit the edited policy files.
 
 ## Security
 
