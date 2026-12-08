@@ -227,7 +227,7 @@ The circuit breaker also starts the previous revision after a deployment that fa
      --policy-name deploy --policy-document file://deploy/aws/github-deploy-policy.json
    ```
 
-9. In the GitHub repository, open **Settings > Environments** and create the `production` environment. Under **Deployment branches and tags**, select **Selected branches and tags**. Allow the `main` branch and the `v*` tags. This rule is necessary, because each job that uses the environment can assume the deploy role.
+9. In the GitHub repository, open **Settings > Environments** and create the `production` environment. Under **Deployment branches and tags**, select **Selected branches and tags**. Allow the `main` branch and the `v*` tags. This rule is necessary, because each job that uses the environment can assume the deploy role. Add a tag ruleset that lets only maintainers create `v*` tags. A person who can create a `v*` tag can run a job in the environment.
 10. Add these settings to the `production` environment:
 
     | Name           | Type     | Value                                                 |
