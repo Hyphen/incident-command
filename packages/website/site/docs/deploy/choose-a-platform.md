@@ -34,7 +34,7 @@ Scale to zero costs less, but the first request after an idle period waits while
 
 ## Select the image
 
-The project publishes the image [`hyphen/incident-command`](https://hub.docker.com/r/hyphen/incident-command) on Docker Hub for each GitHub release.
+The project publishes the image [`jaredwray/incident-command`](https://hub.docker.com/r/jaredwray/incident-command) on Docker Hub for each GitHub release.
 
 | Tag           | Image                                                                 |
 | ------------- | --------------------------------------------------------------------- |
@@ -43,7 +43,7 @@ The project publishes the image [`hyphen/incident-command`](https://hub.docker.c
 | `latest`      | The latest release.                                                   |
 | `1.3.0-rc.1`  | A prerelease. A prerelease gets only its version tag.                 |
 
-The guides write the image as `hyphen/incident-command:<version>`. Replace `<version>` with a release version, for example `1.2.3`. Use an exact version, and do not use `latest`. Then each upgrade is a decision that you make.
+The guides write the image as `jaredwray/incident-command:<version>`. Replace `<version>` with a release version, for example `1.2.3`. Use an exact version, and do not use `latest`. Then each upgrade is a decision that you make.
 
 ### CPU architecture
 

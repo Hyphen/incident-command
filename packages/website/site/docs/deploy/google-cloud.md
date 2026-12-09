@@ -27,7 +27,7 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
 Cloud Run can deploy public images from Docker Hub directly. Replace `<version>` with a release version, for example `1.2.3`:
 
 ```text
-docker.io/hyphen/incident-command:<version>
+docker.io/jaredwray/incident-command:<version>
 ```
 
 Cloud Run keeps a Docker Hub image in its cache for up to one hour. Google recommends Docker Hub only for popular images, and an [Artifact Registry remote repository](https://docs.cloud.google.com/artifact-registry/docs/repositories/remote-repo) for higher availability.
@@ -91,7 +91,7 @@ For email through Amazon SES, set `EMAIL_FROM` and `AWS_SES_REGION`. Keep `AWS_A
 
 ```bash
 gcloud run deploy incident-command \
-  --image=docker.io/hyphen/incident-command:<version> \
+  --image=docker.io/jaredwray/incident-command:<version> \
   --region=$REGION \
   --allow-unauthenticated \
   --port=3000 \
@@ -123,7 +123,7 @@ Deploy the new version:
 
 ```bash
 gcloud run deploy incident-command \
-  --image=docker.io/hyphen/incident-command:<new-version> \
+  --image=docker.io/jaredwray/incident-command:<new-version> \
   --region=$REGION
 ```
 

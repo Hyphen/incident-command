@@ -3,7 +3,7 @@
 > Agent-based incident command. Status page, notifications and MCP in one open source server.
 
 [![tests](https://github.com/jaredwray/incident-command/actions/workflows/tests.yml/badge.svg)](https://github.com/jaredwray/incident-command/actions/workflows/tests.yml)
-[![docker](https://img.shields.io/docker/v/hyphen/incident-command?sort=semver&label=docker)](https://hub.docker.com/r/hyphen/incident-command)
+[![docker](https://img.shields.io/docker/v/jaredwray/incident-command?sort=semver&label=docker)](https://hub.docker.com/r/jaredwray/incident-command)
 [![license](https://img.shields.io/github/license/jaredwray/incident-command)](LICENSE)
 
 **Documentation: [incident-command.org](https://incident-command.org)**
@@ -31,10 +31,13 @@
 
 ## Quick start
 
-Run the image from Docker Hub with demo data. Replace `<version>` with a [release version](https://hub.docker.com/r/hyphen/incident-command/tags):
+Run the latest image from [Docker Hub](https://hub.docker.com/r/jaredwray/incident-command) with demo data. Use a setup token of at least 32 characters. The example token has 32 characters.
 
 ```bash
-docker run --rm -p 3000:3000 -e SEED_DEMO=true -e SETUP_TOKEN=change-me hyphen/incident-command:<version>
+docker run --rm -p 3000:3000 \
+  -e SEED_DEMO=true \
+  -e SETUP_TOKEN=change-me-with-a-32-length-token \
+  jaredwray/incident-command:latest
 ```
 
 Open http://localhost:3000 for the status page and http://localhost:3000/manage/setup to create the first admin with the `SETUP_TOKEN`. The image is `linux/amd64`. On an Arm computer, add `--platform linux/amd64`.
@@ -48,7 +51,7 @@ cp .env.example .env && docker compose up -d --build
 From source (Node.js 24 and pnpm, `corepack enable`):
 
 ```bash
-pnpm install && SEED_DEMO=true SETUP_TOKEN=change-me pnpm dev
+pnpm install && SEED_DEMO=true SETUP_TOKEN=change-me-with-a-32-length-token pnpm dev
 ```
 
 ## Documentation

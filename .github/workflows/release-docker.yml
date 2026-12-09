@@ -1,6 +1,6 @@
 name: release-docker
 
-# Publishes the app image to Docker Hub as hyphen/incident-command for each
+# Publishes the app image to Docker Hub as jaredwray/incident-command for each
 # published GitHub release. To try again after a failure, use "Re-run jobs" on
 # the run. A new run of the same release pushes the same tags.
 #
@@ -14,7 +14,7 @@ name: release-docker
 # The "docker-hub" GitHub environment holds the Docker Hub credentials:
 #   DOCKERHUB_USERNAME  secret: the Docker Hub user that pushes the image
 #   DOCKERHUB_TOKEN     secret: a Docker Hub access token with write access to
-#                       the hyphen/incident-command repository
+#                       the jaredwray/incident-command repository
 #
 # The job uses the Docker CLI and Buildx of the runner, not third-party
 # actions, so the Actions allowlist does not change.
@@ -49,9 +49,9 @@ jobs:
       contents: read # checkout, and read the latest release
     environment:
       name: docker-hub
-      url: https://hub.docker.com/r/hyphen/incident-command
+      url: https://hub.docker.com/r/jaredwray/incident-command
     env:
-      IMAGE: docker.io/hyphen/incident-command
+      IMAGE: docker.io/jaredwray/incident-command
       PLATFORMS: linux/amd64
     steps:
       - name: Check the release tag
