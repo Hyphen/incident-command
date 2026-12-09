@@ -29,7 +29,7 @@ export const options: Partial<DoculaOptions> = {
 		{ label: "Live example", url: "https://dev.incident-command.org" },
 		{
 			label: "Docker Hub",
-			url: "https://hub.docker.com/r/hyphen/incident-command",
+			url: "https://hub.docker.com/r/jaredwray/incident-command",
 		},
 		{ label: "Contribute", url: `${repository}/blob/main/CONTRIBUTING.md` },
 	],

@@ -9,7 +9,7 @@ Each GitHub release of Incident Command publishes a container image on Docker Hu
 
 ## Select a version
 
-The image `hyphen/incident-command` has these tags:
+The image `jaredwray/incident-command` has these tags:
 
 | Tag           | Example  | Moves to                                   |
 | ------------- | -------- | ------------------------------------------ |

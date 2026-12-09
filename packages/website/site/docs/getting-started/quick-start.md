@@ -12,17 +12,17 @@ This page shows three ways to run Incident Command on your computer. Each way en
 This is the fastest way to see the product. It uses the in-memory store, so the data goes away when the container stops.
 
 1. Install Docker.
-2. Start the container. Replace `<version>` with a release version, for example `1.2.3`. The [Docker Hub page](https://hub.docker.com/r/hyphen/incident-command/tags) lists the versions.
+2. Start the container. The tag `latest` is the latest release. Use a setup token of at least 32 characters. The example token has 32 characters.
 
    ```bash
    docker run --rm -p 3000:3000 \
      -e SEED_DEMO=true \
-     -e SETUP_TOKEN=change-me \
-     hyphen/incident-command:<version>
+     -e SETUP_TOKEN=change-me-with-a-32-length-token \
+     jaredwray/incident-command:latest
    ```
 
 3. Open http://localhost:3000 to see the status page with demo services and incidents.
-4. Open http://localhost:3000/manage/setup and create the first admin. Enter `change-me` in the setup token field.
+4. Open http://localhost:3000/manage/setup and create the first admin. Enter `change-me-with-a-32-length-token` in the setup token field.
 5. Set up an authenticator app when the portal asks you. The portal requires two-factor authentication by default.
 
 > The image is for `linux/amd64`. On a computer with an Arm processor, such as a Mac with Apple silicon, add `--platform linux/amd64` to the `docker run` command. Docker then runs the image with emulation.
@@ -43,7 +43,7 @@ Use this way to keep your data between restarts. The Compose file builds the ima
    cd incident-command && cp .env.example .env
    ```
 
-3. In `.env`, set `SETUP_TOKEN` to a long random value.
+3. In `.env`, set `SETUP_TOKEN` to a random value of at least 32 characters.
 4. Start the app and the database:
 
    ```bash
@@ -73,7 +73,7 @@ Use this way to change the code. You need Node.js 24 and pnpm. Run `corepack ena
 2. Start the development server with demo data:
 
    ```bash
-   SEED_DEMO=true SETUP_TOKEN=change-me pnpm dev
+   SEED_DEMO=true SETUP_TOKEN=change-me-with-a-32-length-token pnpm dev
    ```
 
 3. Open http://localhost:3000 and http://localhost:3000/manage/setup.

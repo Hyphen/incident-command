@@ -3,7 +3,7 @@
 #   doctl apps create --spec deploy/digitalocean/app.yaml
 #   doctl apps update <APP_ID> --spec deploy/digitalocean/app.yaml
 #
-# Runs the hyphen/incident-command image from Docker Hub and attaches a
+# Runs the jaredwray/incident-command image from Docker Hub and attaches a
 # managed Postgres database. Before you create the app:
 #   1. Set image.tag to a release version, for example "1.2.3".
 #   2. Change SETUP_TOKEN.
@@ -18,7 +18,7 @@ services:
     # change the tag and run `doctl apps update`. Do not use "latest".
     image:
       registry_type: DOCKER_HUB
-      registry: hyphen
+      registry: jaredwray
       repository: incident-command
       tag: "<version>"
     # Build from source instead (for example, from your fork): remove the

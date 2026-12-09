@@ -23,7 +23,7 @@ These hosts set `PORT` themselves, and the server listens on the port in `PORT`.
 All three hosts can run a public image from Docker Hub. Replace `<version>` with a release version, for example `1.2.3`:
 
 ```text
-hyphen/incident-command:<version>
+jaredwray/incident-command:<version>
 ```
 
 For a build from source, each host finds the `Dockerfile` at the repository root. These builds do not set `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, unless you give it to the build. See [Select the image](/docs/deploy/choose-a-platform/#select-the-image).
@@ -39,14 +39,14 @@ Create or attach a Postgres database before the first deploy. You set its connec
 Create the app without a deploy. For a build from source, run `fly launch --no-deploy` in the repository root instead.
 
 ```bash
-fly launch --image hyphen/incident-command:<version> --no-deploy
+fly launch --image jaredwray/incident-command:<version> --no-deploy
 ```
 
 Make sure that `fly.toml` has these settings. For a build from source, leave out the `[build]` section.
 
 ```toml
 [build]
-  image = "hyphen/incident-command:<version>"
+  image = "jaredwray/incident-command:<version>"
 
 [http_service]
   internal_port = 3000
@@ -81,7 +81,7 @@ fly deploy
 Change the tag in the `[build]` section of `fly.toml`, and run `fly deploy`. You can also give the image on the command line:
 
 ```bash
-fly deploy --image hyphen/incident-command:<new-version>
+fly deploy --image jaredwray/incident-command:<new-version>
 ```
 
 For a build from source, check out the new release tag and run `fly deploy`.
@@ -108,7 +108,7 @@ Add these environment variables to the web service:
 
 1. In the Render Dashboard, select **+ New**, then **Web Service**.
 2. Under **Source Code**, select **Existing Image**.
-3. Enter the image URL `docker.io/hyphen/incident-command:<version>`. A public image needs no credential.
+3. Enter the image URL `docker.io/jaredwray/incident-command:<version>`. A public image needs no credential.
 4. Select **Connect**, and set the name, the region and the instance type.
 5. Add the environment variables of the previous step.
 6. Set **Health Check Path** to `/healthz`.
@@ -149,7 +149,7 @@ On the app service, set these variables:
 
 ### Deploy
 
-1. Create a service from a Docker image, and enter `hyphen/incident-command:<version>` as the image path.
+1. Create a service from a Docker image, and enter `jaredwray/incident-command:<version>` as the image path.
 2. In the service settings, set the healthcheck path to `/healthz`.
 
 For a build from source, create a project from the GitHub repository. Railway finds the `Dockerfile`.
