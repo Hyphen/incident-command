@@ -720,3 +720,98 @@ export interface NotificationDraft {
 	createdAt: string;
 	updatedAt: string;
 }
+
+/**
+ * The event types that a webhook endpoint can receive. The name has the
+ * resource, the change, and the version of the payload.
+ */
+export const WEBHOOK_EVENT_TYPES = [
+	"incident.created_v1",
+	"incident.updated_v1",
+	"incident.resolved_v1",
+	"incident.deleted_v1",
+	"maintenance.scheduled_v1",
+	"maintenance.updated_v1",
+	"maintenance.completed_v1",
+	"maintenance.deleted_v1",
+	"service.status_changed_v1",
+] as const;
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+
+/** The event of a test delivery. An endpoint cannot select it. */
+export const WEBHOOK_TEST_EVENT = "webhook.test_v1";
+export type WebhookDeliveryEvent = WebhookEventType | typeof WEBHOOK_TEST_EVENT;
+
+export type WebhookDeliveryState =
+	| "pending"
+	| "sending"
+	| "succeeded"
+	| "failed";
+
+/** The cause of a failed webhook attempt. */
+export type WebhookFailure =
+	| "status"
+	| "timeout"
+	| "network"
+	| "private_address"
+	| "secret"
+	| "interrupted"
+	| "endpoint_disabled";
+
+/**
+ * A URL that an admin registers to get signed events. The secret signs each
+ * request. The store keeps it encrypted.
+ */
+export interface WebhookEndpoint {
+	id: string;
+	url: string;
+	description?: string;
+	eventTypes: WebhookEventType[];
+	enabled: boolean;
+	/** Set when the server disabled the endpoint after failures. */
+	disabledReason?: "failures";
+	disabledAt?: string;
+	/** The signing secret, encrypted. */
+	secret: string;
+	/** The secret before the last rotation, encrypted. It also signs until it expires. */
+	previousSecret?: string;
+	previousSecretExpiresAt?: string;
+	/** The first failed attempt after the last successful attempt. */
+	failingSince?: string;
+	lastSuccessAt?: string;
+	lastFailureAt?: string;
+	/** Incremented when a person changes the endpoint. The form sends it back. */
+	revision: number;
+	/** Incremented on every write; used for optimistic concurrency. */
+	version: number;
+	createdBy: AuthorRef;
+	createdAt: string;
+	updatedAt: string;
+}
+
+/** An endpoint without its secrets, safe to show in the portal. */
+export type PublicWebhookEndpoint = Omit<
+	WebhookEndpoint,
+	"secret" | "previousSecret" | "version"
+>;
+
+/** One event for one endpoint, with each attempt to send it. */
+export interface WebhookDelivery {
+	/** Also the `webhook-id` header. It stays the same on each attempt. */
+	id: string;
+	endpointId: string;
+	eventType: WebhookDeliveryEvent;
+	/** The exact JSON body that the server signs and sends. */
+	body: string;
+	state: WebhookDeliveryState;
+	/** `auto` retries a failed attempt. `once` is a test or a manual retry. */
+	schedule: "auto" | "once";
+	attempts: number;
+	/** The time of the next attempt. Set only while the state is `pending`. */
+	nextAttemptAt?: string;
+	lastAttemptAt?: string;
+	responseStatus?: number;
+	error?: WebhookFailure;
+	createdAt: string;
+	updatedAt: string;
+}

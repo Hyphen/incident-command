@@ -4,11 +4,14 @@ import { can, PERMISSIONS, type Permission } from "../domain/permissions";
 import type { Actor, AuthorRef, MemberActor } from "../domain/types";
 import { PermissionDeniedError, ValidationError } from "../errors";
 import type { Notifier } from "../notifications/notifier";
+import type { WebhookSender } from "../notifications/webhook-request";
 import type { DocumentStore } from "../store/types";
 
 export interface ServiceContext {
 	store: DocumentStore;
 	notifier: Notifier;
+	/** Posts one event webhook request. */
+	webhookSender: WebhookSender;
 	config: Config;
 	now: () => Date;
 }

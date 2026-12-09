@@ -15,6 +15,12 @@ import type { Role } from "./domain/types";
 import type { AppError, ErrorCode } from "./errors";
 import catalog from "./flash-messages.json";
 import { DEVELOPMENT_MODE_REQUIRED } from "./services/development";
+import {
+	WEBHOOK_DELIVERY_NOT_FAILED,
+	WEBHOOK_ENDPOINT_CHANGED,
+	WEBHOOK_LIMIT_REACHED,
+	WEBHOOK_URL_PRIVATE,
+} from "./services/webhooks";
 
 export type FlashKind = "notice" | "error";
 
@@ -76,6 +82,10 @@ const MESSAGE_CODES: Record<string, FlashCode> = {
 	[BRAND_ASSET_MESSAGES.favicon.size]: "favicon_too_large",
 	[BRAND_ASSET_MESSAGES.favicon.svg]: "favicon_svg",
 	[DEVELOPMENT_MODE_REQUIRED]: "development_mode_required",
+	[WEBHOOK_ENDPOINT_CHANGED]: "webhook_endpoint_changed",
+	[WEBHOOK_LIMIT_REACHED]: "webhook_limit_reached",
+	[WEBHOOK_URL_PRIVATE]: "webhook_url_private",
+	[WEBHOOK_DELIVERY_NOT_FAILED]: "webhook_delivery_not_failed",
 };
 
 const ERROR_CODE_FLASH: Record<ErrorCode, FlashCode> = {

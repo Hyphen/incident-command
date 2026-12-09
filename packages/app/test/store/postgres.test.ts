@@ -158,6 +158,8 @@ describe("PostgresStore", () => {
 			"ic_sessions",
 			"ic_settings",
 			"ic_subscribers",
+			"ic_webhook_deliveries",
+			"ic_webhook_endpoints",
 		]);
 		const { rows: indexes } = await db.query<{ indexname: string }>(
 			"SELECT indexname FROM pg_indexes WHERE tablename = 'ic_service_status_changes' ORDER BY indexname",

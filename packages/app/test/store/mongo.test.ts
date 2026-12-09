@@ -186,6 +186,8 @@ describe("MongoStore", () => {
 			"services",
 			"sessions",
 			"subscribers",
+			"webhook_deliveries",
+			"webhook_endpoints",
 		]);
 		const indexes = await raw
 			.collection("service_status_changes")

@@ -272,6 +272,19 @@ export class NotificationSettingsService {
 		};
 	}
 
+	/**
+	 * True when the webhook channel allows private network addresses. Event
+	 * webhooks use the same switch. The switch of the channel does not stop
+	 * event webhooks: each endpoint has its own switch.
+	 */
+	async allowsPrivateWebhooks(): Promise<boolean> {
+		const channel = await this.ctx.store.get(
+			"notification_channels",
+			"webhook",
+		);
+		return channel?.allowPrivateNetworks === true;
+	}
+
 	// ---- internals -------------------------------------------------------------
 
 	private defaults(channel: NotificationChannel): NotificationChannelSettings {

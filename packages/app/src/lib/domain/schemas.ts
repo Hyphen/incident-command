@@ -12,6 +12,7 @@ import {
 	SERVICE_STATUSES,
 	type ServiceRegions,
 	SUBSCRIBER_TYPES,
+	WEBHOOK_EVENT_TYPES,
 } from "./types";
 
 /** Optional text where an empty string means "not set". */
@@ -440,3 +441,38 @@ export type UpdateNotificationProviderInput = z.input<
 
 export const moveDirectionSchema = z.enum(["up", "down"]);
 export type MoveDirection = z.infer<typeof moveDirectionSchema>;
+
+/** The events of one webhook endpoint. Give each event only once. */
+const webhookEventTypes = z
+	.array(z.enum(WEBHOOK_EVENT_TYPES))
+	.min(1, "Select one or more events")
+	.refine(
+		(types) => new Set(types).size === types.length,
+		"Give each event only once",
+	);
+
+/** A new webhook endpoint. */
+export const createWebhookEndpointSchema = z.object({
+	url: webhookUrl,
+	description: text(200),
+	eventTypes: webhookEventTypes,
+	enabled: z.boolean().optional(),
+});
+export type CreateWebhookEndpointInput = z.input<
+	typeof createWebhookEndpointSchema
+>;
+
+/**
+ * Changes one webhook endpoint. A field that is not set keeps its value. When
+ * `revision` is set, the change fails if somebody else saved the endpoint.
+ */
+export const updateWebhookEndpointSchema = z.object({
+	revision: expectedRevision,
+	url: webhookUrl.optional(),
+	description: patchText(200),
+	eventTypes: webhookEventTypes.optional(),
+	enabled: z.boolean().optional(),
+});
+export type UpdateWebhookEndpointInput = z.input<
+	typeof updateWebhookEndpointSchema
+>;

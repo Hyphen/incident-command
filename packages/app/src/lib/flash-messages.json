@@ -463,5 +463,55 @@
 		"id": "fls_k2m9favicon3svgx",
 		"kind": "error",
 		"text": "This SVG favicon is not allowed."
+	},
+	"webhook_saved": {
+		"id": "fls_x7852bjd7lggrjsv",
+		"kind": "notice",
+		"text": "Webhook endpoint saved"
+	},
+	"webhook_deleted": {
+		"id": "fls_1m10o0ytxsc9dii1",
+		"kind": "notice",
+		"text": "Webhook endpoint removed"
+	},
+	"webhook_test_sent": {
+		"id": "fls_xlgl2snefnj2oukk",
+		"kind": "notice",
+		"text": "The endpoint accepted the test event."
+	},
+	"webhook_test_failed": {
+		"id": "fls_xe0pzcz1hnj4l3ve",
+		"kind": "error",
+		"text": "The endpoint did not accept the test event. Examine the delivery below."
+	},
+	"webhook_retry_sent": {
+		"id": "fls_u7yvfwu49qdi0kqh",
+		"kind": "notice",
+		"text": "The endpoint accepted the delivery."
+	},
+	"webhook_retry_failed": {
+		"id": "fls_o3ut0k5jjctypczd",
+		"kind": "error",
+		"text": "The endpoint did not accept the delivery. Examine the delivery below."
+	},
+	"webhook_endpoint_changed": {
+		"id": "fls_0vba1ms5dtvurfcu",
+		"kind": "error",
+		"text": "Somebody else changed the webhook endpoint. Reload the page."
+	},
+	"webhook_limit_reached": {
+		"id": "fls_dng39pag2omxvv2l",
+		"kind": "error",
+		"text": "You can add a maximum of 20 webhook endpoints."
+	},
+	"webhook_url_private": {
+		"id": "fls_itzwqnyg0vzxeszy",
+		"kind": "error",
+		"text": "The URL leads to a private network address. Use a public URL, or allow private network addresses on the webhook channel."
+	},
+	"webhook_delivery_not_failed": {
+		"id": "fls_yn92cixbpsjbbgjx",
+		"kind": "error",
+		"text": "You can send a delivery again only after it failed."
 	}
 }

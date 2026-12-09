@@ -12,6 +12,10 @@ import type {
 } from "@/lib/notifications/delivery";
 import type { Notifier, NotifyResult } from "@/lib/notifications/notifier";
 import type { IncidentNotification } from "@/lib/notifications/templates";
+import type {
+	WebhookRequest,
+	WebhookResponse,
+} from "@/lib/notifications/webhook-request";
 import { createServices, type Services } from "@/lib/services";
 import type { ServiceContext } from "@/lib/services/context";
 import { MemoryStore } from "@/lib/store/memory";
@@ -87,6 +91,36 @@ export class FakeNotifier implements Notifier {
 	}
 }
 
+/** Records event webhook requests. A test sets the next results. */
+export class FakeWebhookSender {
+	requests: WebhookRequest[] = [];
+	/** The result of each request when `results` is empty. */
+	result: WebhookResponse = { ok: true, status: 200 };
+	/** Results for the next requests, in order. */
+	results: WebhookResponse[] = [];
+	private gate: Promise<void> | undefined;
+
+	/** Holds the next requests until `release` runs. */
+	hold(): () => void {
+		let release = () => {};
+		this.gate = new Promise((resolve) => {
+			release = () => {
+				this.gate = undefined;
+				resolve();
+			};
+		});
+		return release;
+	}
+
+	send = async (request: WebhookRequest): Promise<WebhookResponse> => {
+		this.requests.push(request);
+		if (this.gate) {
+			await this.gate;
+		}
+		return this.results.shift() ?? this.result;
+	};
+}
+
 export class Clock {
 	current: Date;
 	constructor(iso = "2026-11-02T12:00:00.000Z") {
@@ -139,6 +173,7 @@ export interface TestContext extends ServiceContext {
 	services: Services;
 	clock: Clock;
 	notifier: FakeNotifier;
+	sender: FakeWebhookSender;
 	store: DocumentStore;
 }
 
@@ -156,6 +191,20 @@ export function createTestContext(
 		...loadConfig({ ...EMAIL_ENV, ...options.env }),
 		...options.config,
 	};
-	const ctx: ServiceContext = { store, notifier, config, now: clock.now };
-	return { ...ctx, services: createServices(ctx), clock, notifier, store };
+	const sender = new FakeWebhookSender();
+	const ctx: ServiceContext = {
+		store,
+		notifier,
+		webhookSender: sender.send,
+		config,
+		now: clock.now,
+	};
+	return {
+		...ctx,
+		services: createServices(ctx),
+		clock,
+		notifier,
+		sender,
+		store,
+	};
 }

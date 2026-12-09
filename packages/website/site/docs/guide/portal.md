@@ -24,7 +24,7 @@ The sidebar is on the left side of each portal page. On a small screen, the side
 | **Members**          | The members of your team and the open invites.                                                          | Admin       |
 | **Agents**           | The agents that use the status page through MCP.                                                        | Viewer      |
 | **Subscribers**      | The email addresses, phone numbers and webhooks that get notifications.                                 | Admin       |
-| **Settings**         | The **General**, **Branding** and **Notifications** sections.                                           | Admin       |
+| **Settings**         | The **General**, **Branding**, **Notifications** and **Webhooks** sections.                            | Admin       |
 | **View status page** | The public status page, in a new tab.                                                                   | Viewer      |
 
 An editor and an admin also see each item for a viewer.

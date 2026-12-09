@@ -20,6 +20,8 @@ import type {
 	Settings,
 	StoredIncident,
 	Subscriber,
+	WebhookDelivery,
+	WebhookEndpoint,
 } from "../domain/types";
 
 /** Every collection the application persists, keyed by name. */
@@ -45,6 +47,8 @@ export interface CollectionMap {
 	notification_queue: NotificationQueueSettings;
 	notification_jobs: NotificationJob;
 	notification_deliveries: NotificationDelivery;
+	webhook_endpoints: WebhookEndpoint;
+	webhook_deliveries: WebhookDelivery;
 }
 
 export type CollectionName = keyof CollectionMap;
@@ -72,6 +76,8 @@ export const COLLECTIONS: readonly CollectionName[] = [
 	"notification_queue",
 	"notification_jobs",
 	"notification_deliveries",
+	"webhook_endpoints",
+	"webhook_deliveries",
 ];
 
 export interface IndexDefinition {
@@ -125,6 +131,13 @@ export const INDEXES: Record<CollectionName, readonly IndexDefinition[]> = {
 		{ field: "createdAt" },
 	],
 	notification_deliveries: [{ field: "jobId" }, { field: "createdAt" }],
+	webhook_endpoints: [{ field: "createdAt" }],
+	webhook_deliveries: [
+		{ field: "endpointId" },
+		{ field: "state" },
+		{ field: "nextAttemptAt" },
+		{ field: "createdAt" },
+	],
 };
 
 export type Scalar = string | number | boolean | null;

@@ -17,6 +17,7 @@ import { SettingsService } from "./settings";
 import { StatusService } from "./status";
 import { SubscriberService } from "./subscribers";
 import { TwoFactorService } from "./two-factor";
+import { WebhookService } from "./webhooks";
 
 export interface Services {
 	settings: SettingsService;
@@ -36,6 +37,7 @@ export interface Services {
 	subscribers: SubscriberService;
 	twoFactor: TwoFactorService;
 	development: DevelopmentService;
+	webhooks: WebhookService;
 	/** Idempotent first-boot tasks, such as seeding demo data. */
 	bootstrap(): Promise<void>;
 }
@@ -50,7 +52,8 @@ export function createServices(ctx: ServiceContext): Services {
 		settings,
 		notificationSettings,
 	);
-	const catalog = new ServiceCatalog(ctx, subscribers);
+	const webhooks = new WebhookService(ctx, notificationSettings);
+	const catalog = new ServiceCatalog(ctx, subscribers, webhooks);
 	const notificationJobs = new NotificationJobService(
 		ctx,
 		settings,
@@ -67,6 +70,7 @@ export function createServices(ctx: ServiceContext): Services {
 		notificationSettings,
 		regions,
 		notificationJobs,
+		webhooks,
 	);
 	const activity = new ActivityService(ctx);
 	const agents = new AgentService(ctx, activity);
@@ -96,6 +100,7 @@ export function createServices(ctx: ServiceContext): Services {
 		subscribers,
 		twoFactor,
 		development,
+		webhooks,
 		async bootstrap() {
 			await agents.migrate();
 			if (ctx.config.seedDemo && (await ctx.store.count("services")) === 0) {
@@ -104,6 +109,7 @@ export function createServices(ctx: ServiceContext): Services {
 			await settings.warm();
 			await notificationQueue.bootstrap();
 			await notificationJobs.recover();
+			void webhooks.sweep();
 		},
 	};
 }

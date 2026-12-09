@@ -1,5 +1,6 @@
 import { type Config, loadConfig } from "./config";
 import { createNotifier, type Notifier } from "./notifications/notifier";
+import type { WebhookSender } from "./notifications/webhook-request";
 import { createServices, type Services } from "./services";
 import type { CachedStore } from "./store/cached";
 import { createStore } from "./store/factory";
@@ -17,8 +18,20 @@ export interface CreateAppOptions {
 	config?: Config;
 	store?: CachedStore;
 	notifier?: Notifier;
+	webhookSender?: WebhookSender;
 	now?: () => Date;
 }
+
+/**
+ * Loads the sender on the first event webhook. The sender loads undici, and
+ * that load takes approximately 50 ms and 20 MiB.
+ */
+const loadWebhookSender: WebhookSender = async (request) => {
+	const { createWebhookSender } = await import(
+		"./notifications/webhook-request"
+	);
+	return createWebhookSender()(request);
+};
 
 /** Wires configuration, storage, notifications and services together. */
 export async function createApp(options: CreateAppOptions = {}): Promise<App> {
@@ -30,6 +43,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<App> {
 	const services = createServices({
 		store,
 		notifier,
+		webhookSender: options.webhookSender ?? loadWebhookSender,
 		config,
 		now,
 	});

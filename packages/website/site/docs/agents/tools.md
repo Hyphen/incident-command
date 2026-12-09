@@ -119,6 +119,20 @@ The uptime window (`uptimeDays`) is 7 to 365 days. See [Design the status page t
 
 Webhooks have only the on and off switch, because the server sends them. An agent cannot add a notification provider. An admin adds providers and their credentials in the portal. See [Notification providers](/docs/operate/notifications/).
 
+## Webhook endpoints
+
+| Tool                      | Permission        | What it does                                                                                                   |
+| ------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `list_webhook_endpoints`  | `webhooks.read`   | List the webhook endpoints and the events that an endpoint can select. It returns no signing secrets.          |
+| `create_webhook_endpoint` | `webhooks.manage` | Add an endpoint with a URL and a list of events. It returns no signing secret.                                 |
+| `update_webhook_endpoint` | `webhooks.manage` | Change the URL, the description, the events or the on and off switch of an endpoint.                           |
+| `delete_webhook_endpoint` | `webhooks.manage` | Remove an endpoint and its delivery log.                                                                       |
+| `send_test_webhook_event` | `webhooks.manage` | Send a `webhook.test_v1` event to an endpoint and return the delivery.                                         |
+| `list_webhook_deliveries` | `webhooks.read`   | List the deliveries of an endpoint, the newest first, 50 in each page. It returns no body.                     |
+| `retry_webhook_delivery`  | `webhooks.manage` | Send a failed delivery again with the same id, and return the result.                                          |
+
+An agent cannot read the signing secret. An admin reads it in **Settings → Webhooks**. See [Event webhooks](/docs/reference/event-webhooks/).
+
 ## Subscribers
 
 | Tool                      | Permission           | What it does                                                                                   |

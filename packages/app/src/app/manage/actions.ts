@@ -33,6 +33,7 @@ import type {
 	QueueProviderId,
 	Role,
 	ServiceStatus,
+	WebhookEventType,
 } from "@/lib/domain/types";
 import { isAppError } from "@/lib/errors";
 import type { FlashCode } from "@/lib/flash";
@@ -843,6 +844,136 @@ export async function deleteAgentAction(form: FormData): Promise<void> {
 		services.agents.delete(actor, text(form, "id")),
 	);
 	redirect(flash("/manage/agents", "agent_deleted"));
+}
+
+// ---- webhook endpoints -----------------------------------------------------------
+
+const WEBHOOKS_PATH = "/manage/settings/webhooks";
+
+function webhookPath(id: string): string {
+	return `${WEBHOOKS_PATH}/${encodeURIComponent(id)}`;
+}
+
+function webhookFields(form: FormData) {
+	return {
+		url: text(form, "url"),
+		description: text(form, "description"),
+		eventTypes: list(form, "eventTypes") as WebhookEventType[],
+	};
+}
+
+export interface CreateWebhookState {
+	id?: string;
+	url?: string;
+	secret?: string;
+	error?: string;
+}
+
+/** Used with `useActionState`, so the page shows the new secret and does not keep it. */
+export async function createWebhookEndpointAction(
+	_previous: CreateWebhookState,
+	form: FormData,
+): Promise<CreateWebhookState> {
+	const { actor, services } = await requireMemberForAction("admin");
+	return formState(async () => {
+		const { endpoint, secret } = await services.webhooks.create(
+			actor,
+			webhookFields(form),
+		);
+		revalidatePath(WEBHOOKS_PATH);
+		return { id: endpoint.id, url: endpoint.url, secret };
+	});
+}
+
+export async function updateWebhookEndpointAction(
+	form: FormData,
+): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	const id = text(form, "id");
+	const path = webhookPath(id);
+	await attempt(path, () =>
+		services.webhooks.update(actor, id, {
+			...webhookFields(form),
+			enabled: checkbox(form, "enabled"),
+			revision: integer(form, "revision") ?? -1,
+		}),
+	);
+	revalidatePath(path);
+	redirect(flash(path, "webhook_saved"));
+}
+
+export async function deleteWebhookEndpointAction(
+	form: FormData,
+): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	await attempt(WEBHOOKS_PATH, () =>
+		services.webhooks.remove(actor, text(form, "id")),
+	);
+	revalidatePath(WEBHOOKS_PATH);
+	redirect(flash(WEBHOOKS_PATH, "webhook_deleted"));
+}
+
+export interface WebhookSecretState {
+	secret?: string;
+	rotated?: boolean;
+	error?: string;
+}
+
+/**
+ * Shows or replaces the signing secret. Used with `useActionState`, so the
+ * secret is not in the HTML of the page.
+ */
+export async function webhookSecretAction(
+	_previous: WebhookSecretState,
+	form: FormData,
+): Promise<WebhookSecretState> {
+	const { actor, services } = await requireMemberForAction("admin");
+	return formState(async () => {
+		const id = text(form, "id");
+		if (text(form, "intent") === "rotate") {
+			const { secret } = await services.webhooks.rotateSecret(actor, id);
+			revalidatePath(webhookPath(id));
+			return { secret, rotated: true };
+		}
+		return { secret: await services.webhooks.revealSecret(actor, id) };
+	});
+}
+
+export async function sendTestWebhookAction(form: FormData): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	const id = text(form, "id");
+	const path = webhookPath(id);
+	const delivery = await attempt(path, () =>
+		services.webhooks.sendTest(actor, id),
+	);
+	revalidatePath(path);
+	redirect(
+		flash(
+			path,
+			delivery.state === "succeeded"
+				? "webhook_test_sent"
+				: "webhook_test_failed",
+		),
+	);
+}
+
+export async function retryWebhookDeliveryAction(
+	form: FormData,
+): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	const path = webhookPath(text(form, "endpointId"));
+	const delivery = await attempt(path, () =>
+		services.webhooks.retry(actor, text(form, "id")),
+	);
+	revalidatePath(path);
+	redirect(
+		flash(
+			path,
+			delivery.state === "succeeded"
+				? "webhook_retry_sent"
+				: "webhook_retry_failed",
+		),
+	);
 }
 
 // ---- connected agents -------------------------------------------------------------

@@ -12,12 +12,14 @@ import {
 	createIncidentAction,
 	createRegionAction,
 	createServiceAction,
+	createWebhookEndpointAction,
 	deleteAgentAction,
 	deleteIncidentAction,
 	deleteMemberAction,
 	deleteRegionAction,
 	deleteServiceAction,
 	deleteSubscriberAction,
+	deleteWebhookEndpointAction,
 	denyAgentAction,
 	discardDraftAction,
 	disconnectAgentAction,
@@ -29,9 +31,11 @@ import {
 	postIncidentUpdateAction,
 	removeNotificationProviderAction,
 	renewInviteLinkAction,
+	retryWebhookDeliveryAction,
 	revokeAgentTokenAction,
 	revokeInviteAction,
 	saveDraftAction,
+	sendTestWebhookAction,
 	setServiceStatusAction,
 	setupAction,
 	submitTwoFactorAction,
@@ -44,6 +48,8 @@ import {
 	updateRegionAction,
 	updateServiceAction,
 	updateSubscriberServicesAction,
+	updateWebhookEndpointAction,
+	webhookSecretAction,
 } from "@/app/manage/actions";
 import {
 	subscribeAction,
@@ -1074,6 +1080,157 @@ describe("agent actions", () => {
 		expect(offSite.startsWith("/manage/agents?")).toBe(true);
 		expect(offSite).not.toContain("evil.example");
 		expect(flashMessage(offSite, "error")).toBe("That item was not found.");
+	});
+});
+
+describe("webhook endpoint actions", () => {
+	const KEY = { ENCRYPTION_KEY: "k".repeat(32) };
+	const URL = "https://hooks.example.com/status";
+
+	it("adds, changes and removes an endpoint", async () => {
+		const { app, services } = await setupApp(KEY);
+		const { actor } = await signIn(app, "admin");
+		const created = await createWebhookEndpointAction(
+			{},
+			form({
+				url: URL,
+				description: "Paging",
+				eventTypes: ["incident.created_v1", "incident.resolved_v1"],
+			}),
+		);
+		expect(created.secret).toMatch(/^whsec_/);
+		expect(created.url).toBe(URL);
+		const id = created.id as string;
+		const path = `/manage/settings/webhooks/${id}`;
+		expect(revalidatePath).toHaveBeenCalledWith("/manage/settings/webhooks");
+		await expect(
+			createWebhookEndpointAction({}, form({ url: URL })),
+		).resolves.toEqual({ error: expect.stringContaining("eventTypes") });
+
+		const endpoint = await services.webhooks.get(actor, id);
+		expectSameFlash(
+			await redirectOf(
+				updateWebhookEndpointAction(
+					form({
+						id,
+						revision: String(endpoint.revision),
+						url: URL,
+						description: "",
+						eventTypes: ["service.status_changed_v1"],
+					}),
+				),
+			),
+			`${path}?notice=Webhook endpoint saved`,
+		);
+		const saved = await services.webhooks.get(actor, id);
+		// An unchecked box turns the endpoint off. An empty description removes it.
+		expect(saved).toMatchObject({
+			enabled: false,
+			eventTypes: ["service.status_changed_v1"],
+		});
+		expect(saved.description).toBeUndefined();
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateWebhookEndpointAction(
+						form({
+							id,
+							revision: String(endpoint.revision),
+							url: URL,
+							eventTypes: ["incident.created_v1"],
+						}),
+					),
+				),
+				"error",
+			),
+		).toBe("Somebody else changed the webhook endpoint. Reload the page.");
+		// A form without a revision is not correct.
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateWebhookEndpointAction(
+						form({ id, url: URL, eventTypes: ["incident.created_v1"] }),
+					),
+				),
+				"error",
+			),
+		).toBe("Check the form and try again.");
+
+		expectSameFlash(
+			await redirectOf(deleteWebhookEndpointAction(form({ id }))),
+			"/manage/settings/webhooks?notice=Webhook endpoint removed",
+		);
+		expect(
+			flashMessage(
+				await redirectOf(deleteWebhookEndpointAction(form({ id }))),
+				"error",
+			),
+		).toBe("That item was not found.");
+	});
+
+	it("shows and rotates the secret, and sends test events", async () => {
+		const { app, services, sender } = await setupApp(KEY);
+		await signIn(app, "admin");
+		const { secret } = await createWebhookEndpointAction(
+			{},
+			form({ url: URL, eventTypes: ["incident.created_v1"] }),
+		);
+		const [endpoint] = await services.webhooks.list(SYSTEM_ACTOR);
+		const id = endpoint?.id as string;
+		const path = `/manage/settings/webhooks/${id}`;
+		await expect(
+			webhookSecretAction({}, form({ id, intent: "reveal" })),
+		).resolves.toEqual({ secret });
+		const rotated = await webhookSecretAction(
+			{},
+			form({ id, intent: "rotate" }),
+		);
+		expect(rotated).toEqual({
+			secret: expect.stringMatching(/^whsec_/),
+			rotated: true,
+		});
+		expect(rotated.secret).not.toBe(secret);
+		await expect(
+			webhookSecretAction({}, form({ id: "whe_none", intent: "reveal" })),
+		).resolves.toEqual({ error: 'Webhook endpoint "whe_none" was not found' });
+
+		expectSameFlash(
+			await redirectOf(sendTestWebhookAction(form({ id }))),
+			`${path}?notice=The endpoint accepted the test event.`,
+		);
+		sender.results = [{ ok: false, status: 500, error: new Error("500") }];
+		expectSameFlash(
+			await redirectOf(sendTestWebhookAction(form({ id }))),
+			`${path}?error=The endpoint did not accept the test event. Examine the delivery below.`,
+		);
+		const failed = (
+			await services.webhooks.deliveries(SYSTEM_ACTOR, id, { state: "failed" })
+		).deliveries[0];
+		sender.results = [{ ok: false, status: 500, error: new Error("500") }];
+		expectSameFlash(
+			await redirectOf(
+				retryWebhookDeliveryAction(
+					form({ id: failed?.id ?? "", endpointId: id }),
+				),
+			),
+			`${path}?error=The endpoint did not accept the delivery. Examine the delivery below.`,
+		);
+		expectSameFlash(
+			await redirectOf(
+				retryWebhookDeliveryAction(
+					form({ id: failed?.id ?? "", endpointId: id }),
+				),
+			),
+			`${path}?notice=The endpoint accepted the delivery.`,
+		);
+		expectSameFlash(
+			await redirectOf(
+				retryWebhookDeliveryAction(
+					form({ id: failed?.id ?? "", endpointId: id }),
+				),
+			),
+			`${path}?error=You can send a delivery again only after it failed.`,
+		);
 	});
 });
 

@@ -20,8 +20,10 @@ import {
 	type Incident,
 	type Settings,
 	SUBSCRIBER_TYPES,
+	WEBHOOK_EVENT_TYPES,
 } from "../domain/types";
 import { formatUptime } from "../domain/uptime";
+import { WEBHOOK_EVENT_TEXT } from "../domain/webhook-text";
 import { isAppError, isPermissionDenied } from "../errors";
 import type { Services } from "../services";
 import { authorRef } from "../services/context";
@@ -1190,6 +1192,135 @@ export function createMcpServer(
 		},
 		async ({ channel, ...input }) =>
 			services.notificationSettings.updateChannel(actor, channel, input),
+	);
+
+	const webhookEvents = z
+		.array(z.enum(WEBHOOK_EVENT_TYPES))
+		.describe("The events that the endpoint gets.");
+
+	tool(
+		"webhooks.read",
+		"list_webhook_endpoints",
+		{
+			title: "List webhook endpoints",
+			description:
+				"The endpoints that get signed events, and the events that an endpoint can select. Signing secrets are never returned.",
+			inputSchema: {},
+			readOnly: true,
+		},
+		async () => ({
+			endpoints: await services.webhooks.list(actor),
+			events: WEBHOOK_EVENT_TYPES.map((type) => ({
+				type,
+				...WEBHOOK_EVENT_TEXT[type],
+			})),
+		}),
+	);
+
+	tool(
+		"webhooks.manage",
+		"create_webhook_endpoint",
+		{
+			title: "Create webhook endpoint",
+			description:
+				"Adds an https URL that gets a signed POST request for each selected event. The result has no signing secret: a person reads it in the portal (Settings, Webhooks).",
+			inputSchema: {
+				url: z.string(),
+				description: z.string().optional(),
+				eventTypes: webhookEvents,
+				enabled: z.boolean().optional(),
+			},
+		},
+		async (args) => (await services.webhooks.create(actor, args)).endpoint,
+	);
+
+	tool(
+		"webhooks.manage",
+		"update_webhook_endpoint",
+		{
+			title: "Update webhook endpoint",
+			description:
+				"Changes the URL, the description, the events or the on/off switch of an endpoint. Turning an endpoint on again starts its record of failures again. Pass the revision to refuse a change after a different change.",
+			inputSchema: {
+				id,
+				revision: z.number().int().optional(),
+				url: z.string().optional(),
+				description: z
+					.string()
+					.nullable()
+					.optional()
+					.describe("Pass null or an empty string to clear it."),
+				eventTypes: webhookEvents.optional(),
+				enabled: z.boolean().optional(),
+			},
+		},
+		async ({ id: endpointId, ...input }) =>
+			services.webhooks.update(actor, endpointId, input),
+	);
+
+	tool(
+		"webhooks.manage",
+		"delete_webhook_endpoint",
+		{
+			title: "Delete webhook endpoint",
+			description: "Removes an endpoint and its delivery log.",
+			inputSchema: { id },
+		},
+		async (args) => {
+			await services.webhooks.remove(actor, args.id);
+			return { deleted: args.id };
+		},
+	);
+
+	tool(
+		"webhooks.manage",
+		"send_test_webhook_event",
+		{
+			title: "Send test webhook event",
+			description:
+				"Sends a webhook.test_v1 event to one endpoint and returns the delivery. A disabled endpoint also gets it.",
+			inputSchema: { id },
+		},
+		async (args) => services.webhooks.sendTest(actor, args.id),
+	);
+
+	tool(
+		"webhooks.read",
+		"list_webhook_deliveries",
+		{
+			title: "List webhook deliveries",
+			description:
+				"The delivery log of one endpoint, the newest first, 50 in each page. Each delivery has its state, its attempts and the cause of the last failure. The body is not included.",
+			inputSchema: {
+				id,
+				page: z.number().int().min(0).optional().describe("Starts at 0."),
+				state: z.enum(["pending", "sending", "succeeded", "failed"]).optional(),
+			},
+			readOnly: true,
+		},
+		async ({ id: endpointId, ...options }) => {
+			const log = await services.webhooks.deliveries(
+				actor,
+				endpointId,
+				options,
+			);
+			return {
+				...log,
+				deliveries: log.deliveries.map(({ body, ...delivery }) => delivery),
+			};
+		},
+	);
+
+	tool(
+		"webhooks.manage",
+		"retry_webhook_delivery",
+		{
+			title: "Retry webhook delivery",
+			description:
+				"Sends a failed delivery again with the same id and returns the result.",
+			inputSchema: { id },
+		},
+		async (args) => services.webhooks.retry(actor, args.id),
 	);
 
 	const subscriberServices = z

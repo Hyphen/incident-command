@@ -49,15 +49,19 @@ The portal shows each permission with its label. The tools and the API use the k
 | `channels.read`       | Read notification settings        | Admin        | Read the notification channels and their providers, without credentials.                              | Yes               |
 | `channels.write`      | Change notification settings      | Admin        | Turn a channel on or off. Set its delivery strategy or its sender.                                    | Yes               |
 | `channels.providers`  | Change notification providers     | Admin        | Add notification providers and their credentials.                                                     | No                |
+| `webhooks.read`       | Read webhook endpoints            | Admin        | Read the webhook endpoints and their delivery logs, without signing secrets.                          | Yes               |
+| `webhooks.manage`     | Manage webhook endpoints          | Admin        | Add, change and remove webhook endpoints. Send test events and send failed deliveries again.         | Yes               |
+| `webhooks.secrets`    | Read and rotate webhook signing secrets | Admin  | Read and rotate the signing secret of a webhook endpoint.                                             | No                |
 | `agents.read`         | Read agents                       | Admin        | Read agents, their credentials and their activity.                                                    | Yes               |
 | `agents.manage`       | Manage agents                     | Admin        | Create, change and delete agents. Create and revoke their tokens.                                     | Yes               |
 
 ## Person-only permissions
 
-Two permissions are only for people. An agent cannot hold them:
+Three permissions are only for people. An agent cannot hold them:
 
 - `drafts.review`: an agent cannot change, approve or discard a draft. A person reviews each draft. See [Review notification drafts](/docs/guide/drafts/).
 - `channels.providers`: an agent cannot add notification providers or read their credentials. An admin adds providers and credentials in the portal. See [Notification providers](/docs/operate/notifications/).
+- `webhooks.secrets`: an agent cannot read or rotate the signing secret of a webhook endpoint. An admin reads the secret in the portal. See [Event webhooks](/docs/reference/event-webhooks/).
 
 ## Rules for a change to permissions
 

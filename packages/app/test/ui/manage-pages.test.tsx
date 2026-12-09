@@ -26,6 +26,8 @@ import ServicesPage from "@/app/manage/(portal)/services/page";
 import BrandingPage from "@/app/manage/(portal)/settings/branding/page";
 import NotificationsSettingsPage from "@/app/manage/(portal)/settings/notifications/page";
 import SettingsPage from "@/app/manage/(portal)/settings/page";
+import WebhookEndpointPage from "@/app/manage/(portal)/settings/webhooks/[id]/page";
+import WebhooksSettingsPage from "@/app/manage/(portal)/settings/webhooks/page";
 import SubscribersPage from "@/app/manage/(portal)/subscribers/page";
 import { createIncidentAction } from "@/app/manage/actions";
 import AuthorizePage from "@/app/manage/authorize/page";
@@ -2649,6 +2651,200 @@ describe("admin pages", () => {
 		expect(
 			screen.getByRole("img", { name: "The current favicon" }),
 		).toHaveAttribute("src", "/brand/favicon?v=2026-11-02T12%3A00%3A00.000Z");
+	});
+
+	it("lists webhook endpoints and adds one with a secret that shows one time", async () => {
+		const { app, services, sender } = await setupApp({
+			ENCRYPTION_KEY: "k".repeat(32),
+		});
+		await signIn(app, "admin");
+		const first = render(await WebhooksSettingsPage(flash()));
+		expect(screen.getByRole("link", { name: "Webhooks" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		expect(screen.getByText("No endpoints yet.")).toBeInTheDocument();
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+		const user = userEvent.setup();
+		await user.type(
+			screen.getByLabelText("URL"),
+			"https://hooks.example.com/a",
+		);
+		await user.click(
+			screen.getByRole("checkbox", { name: /Incident created/ }),
+		);
+		await user.click(screen.getByRole("button", { name: "Add endpoint" }));
+		const secret = await screen.findByRole("status");
+		expect(secret).toHaveTextContent(/whsec_/);
+		const [created] = await services.webhooks.list(SYSTEM_ACTOR);
+		expect(
+			within(secret.parentElement as HTMLElement).getByRole("link", {
+				name: "Open the endpoint",
+			}),
+		).toHaveAttribute("href", `/manage/settings/webhooks/${created?.id}`);
+		first.unmount();
+
+		// The list shows the state of each endpoint and no secret.
+		const { endpoint: failing } = await services.webhooks.create(SYSTEM_ACTOR, {
+			url: "https://hooks.example.com/b",
+			description: "Paging",
+			eventTypes: ["incident.created_v1", "incident.resolved_v1"],
+		});
+		const { endpoint: off } = await services.webhooks.create(SYSTEM_ACTOR, {
+			url: "https://hooks.example.com/c",
+			eventTypes: ["incident.created_v1"],
+			enabled: false,
+		});
+		await services.webhooks.sendTest(SYSTEM_ACTOR, created?.id as string);
+		sender.results = [{ ok: false, status: 500, error: new Error("500") }];
+		await services.webhooks.sendTest(SYSTEM_ACTOR, failing.id);
+		const stored = await app.store.get("webhook_endpoints", off.id);
+		await app.store.update("webhook_endpoints", {
+			...(stored as NonNullable<typeof stored>),
+			disabledReason: "failures",
+		});
+		const { container } = render(await WebhooksSettingsPage(flash()));
+		const row = (url: string) =>
+			screen.getByRole("link", { name: url }).closest("li") as HTMLElement;
+		expect(row("https://hooks.example.com/a")).toHaveTextContent(
+			/1 event · Last delivery .*Enabled/,
+		);
+		expect(row("https://hooks.example.com/b")).toHaveTextContent(
+			/Paging · 2 events.*Failing since/,
+		);
+		expect(row("https://hooks.example.com/c")).toHaveTextContent(
+			"Disabled after failures",
+		);
+		expect(container.innerHTML).not.toContain("whsec_");
+	});
+
+	it("explains that webhook endpoints need an encryption key", async () => {
+		const { app } = await setupApp();
+		await signIn(app, "admin");
+		render(await WebhooksSettingsPage(flash()));
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"cannot save signing secrets",
+		);
+		expect(
+			screen.queryByRole("button", { name: "Add endpoint" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("shows an endpoint, its secret on request and its deliveries", async () => {
+		const { app, services, sender } = await setupApp({
+			ENCRYPTION_KEY: "k".repeat(32),
+		});
+		await signIn(app, "admin");
+		const { endpoint, secret } = await services.webhooks.create(SYSTEM_ACTOR, {
+			url: "https://hooks.example.com/a",
+			eventTypes: ["incident.created_v1"],
+		});
+		sender.results = [
+			{ ok: false, error: new Error("ECONNREFUSED") },
+			{ ok: false, status: 503, error: new Error("503") },
+		];
+		await services.webhooks.sendTest(SYSTEM_ACTOR, endpoint.id);
+		await services.webhooks.sendTest(SYSTEM_ACTOR, endpoint.id);
+		const page = (query: Record<string, string> = {}) =>
+			WebhookEndpointPage({
+				params: params({ id: endpoint.id }),
+				searchParams: params(query),
+			});
+		const first = render(await page());
+		expect(screen.getByLabelText("URL")).toHaveValue(
+			"https://hooks.example.com/a",
+		);
+		expect(
+			screen.getByRole("checkbox", { name: /Incident created/ }),
+		).toBeChecked();
+		expect(
+			screen.getByRole("checkbox", { name: "Send events to this endpoint" }),
+		).toBeChecked();
+		expect(
+			screen.getByText("The endpoint answered with status 503."),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText("The server could not connect to the endpoint."),
+		).toBeInTheDocument();
+		expect(screen.getAllByText("1 attempt", { exact: false })).toHaveLength(2);
+		expect(screen.getAllByRole("button", { name: "Send again" })).toHaveLength(
+			2,
+		);
+		expect(first.container.innerHTML).not.toContain(secret);
+		const user = userEvent.setup();
+		await user.click(screen.getByRole("button", { name: "Show secret" }));
+		expect(await screen.findByText(secret)).toBeInTheDocument();
+		await user.click(screen.getByRole("button", { name: "Rotate secret" }));
+		expect(
+			await screen.findByText(
+				/For 24 hours, each request also has a signature/,
+			),
+		).toBeInTheDocument();
+		first.unmount();
+
+		// Pages of the log.
+		const now = new Date().toISOString();
+		for (let index = 0; index < 60; index++) {
+			await app.store.insert("webhook_deliveries", {
+				id: `whd_page${index}`,
+				endpointId: endpoint.id,
+				eventType: "incident.created_v1",
+				body: "{}",
+				state: "pending",
+				schedule: "auto",
+				attempts: 2,
+				nextAttemptAt: "2099-01-01T00:00:00.000Z",
+				createdAt: now,
+				updatedAt: now,
+			});
+		}
+		const second = render(await page());
+		expect(screen.getByRole("link", { name: "Older" })).toHaveAttribute(
+			"href",
+			`/manage/settings/webhooks/${endpoint.id}?page=2`,
+		);
+		expect(
+			screen.queryByRole("link", { name: "Newer" }),
+		).not.toBeInTheDocument();
+		expect(screen.getAllByText(/Next attempt/).length).toBeGreaterThan(0);
+		second.unmount();
+		render(await page({ page: "2" }));
+		expect(screen.getByRole("link", { name: "Newer" })).toHaveAttribute(
+			"href",
+			`/manage/settings/webhooks/${endpoint.id}?page=1`,
+		);
+		expect(
+			screen.queryByRole("link", { name: "Older" }),
+		).not.toBeInTheDocument();
+
+		await expectNotFound(
+			WebhookEndpointPage({
+				params: params({ id: "whe_none" }),
+				searchParams: params({}),
+			}),
+		);
+		vi.spyOn(services.webhooks, "get").mockRejectedValueOnce(new Error("down"));
+		await expect(page()).rejects.toThrow("down");
+	});
+
+	it("shows an endpoint with no deliveries", async () => {
+		const { app, services } = await setupApp({
+			ENCRYPTION_KEY: "k".repeat(32),
+		});
+		await signIn(app, "admin");
+		const { endpoint } = await services.webhooks.create(SYSTEM_ACTOR, {
+			url: "https://hooks.example.com/a",
+			eventTypes: ["incident.created_v1"],
+			enabled: false,
+		});
+		render(
+			await WebhookEndpointPage({
+				params: params({ id: endpoint.id }),
+				searchParams: params({}),
+			}),
+		);
+		expect(screen.getByText("No deliveries yet.")).toBeInTheDocument();
+		expect(screen.getByText("Disabled")).toBeInTheDocument();
 	});
 
 	it("renders the notification channels without an encryption key", async () => {

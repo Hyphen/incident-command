@@ -150,6 +150,25 @@ export const PERMISSIONS = {
 		group: "Notification settings",
 		label: "Change notification providers",
 	},
+	"webhooks.read": {
+		role: "admin",
+		agent: true,
+		group: "Webhooks",
+		label: "Read webhook endpoints",
+	},
+	"webhooks.manage": {
+		role: "admin",
+		agent: true,
+		group: "Webhooks",
+		label: "Manage webhook endpoints",
+		hint: "The server sends each selected event to the URL of the endpoint.",
+	},
+	"webhooks.secrets": {
+		role: "admin",
+		agent: false,
+		group: "Webhooks",
+		label: "Read and rotate webhook signing secrets",
+	},
 	"agents.read": {
 		role: "admin",
 		agent: true,
