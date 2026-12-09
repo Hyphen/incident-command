@@ -1102,6 +1102,7 @@ describe("MCP webhook endpoint tools", () => {
 		const test = (await call("send_test_webhook_event", { id: endpointId }))
 			.data;
 		expect(test).toMatchObject({ state: "failed", responseStatus: 500 });
+		expect(test).not.toHaveProperty("body");
 		const log = (await call("list_webhook_deliveries", { id: endpointId }))
 			.data;
 		expect(log.deliveries).toHaveLength(1);
@@ -1109,6 +1110,7 @@ describe("MCP webhook endpoint tools", () => {
 		const retried = (await call("retry_webhook_delivery", { id: test.id }))
 			.data;
 		expect(retried).toMatchObject({ id: test.id, state: "succeeded" });
+		expect(retried).not.toHaveProperty("body");
 
 		expect(
 			(await call("delete_webhook_endpoint", { id: endpointId })).data,

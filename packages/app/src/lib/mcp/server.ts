@@ -21,6 +21,7 @@ import {
 	type Settings,
 	SUBSCRIBER_TYPES,
 	WEBHOOK_EVENT_TYPES,
+	type WebhookDelivery,
 } from "../domain/types";
 import { formatUptime } from "../domain/uptime";
 import { WEBHOOK_EVENT_TEXT } from "../domain/webhook-text";
@@ -1278,10 +1279,11 @@ export function createMcpServer(
 		{
 			title: "Send test webhook event",
 			description:
-				"Sends a webhook.test_v1 event to one endpoint and returns the delivery. A disabled endpoint also gets it.",
+				"Sends a webhook.test_v1 event to one endpoint and returns the delivery without its body. A disabled endpoint also gets it.",
 			inputSchema: { id },
 		},
-		async (args) => services.webhooks.sendTest(actor, args.id),
+		async (args) =>
+			withoutBody(await services.webhooks.sendTest(actor, args.id)),
 	);
 
 	tool(
@@ -1306,7 +1308,7 @@ export function createMcpServer(
 			);
 			return {
 				...log,
-				deliveries: log.deliveries.map(({ body, ...delivery }) => delivery),
+				deliveries: log.deliveries.map(withoutBody),
 			};
 		},
 	);
@@ -1317,10 +1319,10 @@ export function createMcpServer(
 		{
 			title: "Retry webhook delivery",
 			description:
-				"Sends a failed delivery again with the same id and returns the result.",
+				"Sends a failed delivery again with the same id and returns the result without its body.",
 			inputSchema: { id },
 		},
-		async (args) => services.webhooks.retry(actor, args.id),
+		async (args) => withoutBody(await services.webhooks.retry(actor, args.id)),
 	);
 
 	const subscriberServices = z
@@ -1390,6 +1392,11 @@ export function createMcpServer(
 	);
 
 	return { server, denied };
+}
+
+/** A delivery without its body. The tools return the state of a delivery, not the event data. */
+function withoutBody({ body, ...delivery }: WebhookDelivery) {
+	return delivery;
 }
 
 function safeTarget(

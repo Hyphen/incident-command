@@ -217,9 +217,15 @@ When an attempt fails, the server tries again after these times:
 
 After the seventh attempt, the delivery is **Failed**. An admin can send a failed delivery again from the delivery log. A test event and a manual retry have one attempt only.
 
-The server keeps the retries in the database. It has no scheduler. A timer in the server, the start of the server and the portal pages send the deliveries that are due. On a host that stops an idle server, a retry can be late. More than one server instance can run: each delivery goes to the endpoint one time for each attempt.
+The server keeps the retries in the database. It has no scheduler. These start a pass that sends the deliveries that are due:
 
-When the events of an endpoint fail for 5 days, the server disables the endpoint. The portal shows **Disabled after failures**. The server does not send an email. When an admin turns on the endpoint again, the record of failures starts again.
+- A timer in the server. It runs at the time of the next retry.
+- The start of the server.
+- The **Webhooks** pages of the portal.
+
+If the server stops during a send, the delivery stays in progress. After 2 minutes, the next pass counts that attempt as **interrupted** and sends the delivery again. On a host that stops an idle server, a retry can be late. More than one server instance can run: each attempt of a delivery goes to the endpoint one time.
+
+When the events of an endpoint fail for 5 days, the server disables the endpoint. The portal shows **Disabled after failures**. The server does not send an email. A failed test event or manual retry does not count as a failure. When an admin turns on the endpoint again, the record of failures starts again.
 
 ## Order and duplicates
 

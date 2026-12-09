@@ -71,6 +71,8 @@ export const WEBHOOK_LOG_PAGE_SIZE = 50;
 const SEND_TIMEOUT_MS = 10_000;
 const BATCH = 20;
 const SENDING_STALE_MS = 2 * MINUTE;
+/** The wait before the next pass after a store failure. */
+const FAILURE_PASS_MS = MINUTE;
 const SWEEP_INTERVAL_MS = 10_000;
 const PRUNE_INTERVAL_MS = HOUR;
 const RETENTION_MS = 30 * DAY;
@@ -127,6 +129,7 @@ export class WebhookService {
 	private lastPrune = 0;
 	private sweepDue = Number.POSITIVE_INFINITY;
 	private sweepTimer: ReturnType<typeof setTimeout> | undefined;
+	private readonly healthWrites = new Map<string, Promise<void>>();
 
 	constructor(
 		ctx: ServiceContext,
@@ -222,11 +225,12 @@ export class WebhookService {
 			} else if (data.description !== undefined) {
 				next.description = data.description;
 			}
-			if (data.enabled !== undefined) {
+			// A form sends the switch each time. Only a change of the switch clears the record.
+			if (data.enabled !== undefined && data.enabled !== current.enabled) {
 				next.enabled = data.enabled;
 				delete next.disabledReason;
 				delete next.disabledAt;
-				if (data.enabled && !current.enabled) {
+				if (data.enabled) {
 					delete next.failingSince;
 				}
 			}
@@ -435,22 +439,47 @@ export class WebhookService {
 				{ consistent: true },
 			);
 			await Promise.all(due.map((row) => this.deliver(row)));
-			const [next] = await this.ctx.store.find(
-				"webhook_deliveries",
-				{
-					where: [{ field: "state", op: "eq", value: "pending" }],
-					sort: [{ field: "nextAttemptAt" }],
-					limit: 1,
-				},
-				{ consistent: true },
-			);
-			this.planSweep(next?.nextAttemptAt);
+			this.planSweep(await this.nextDue());
 		} catch (error) {
 			logError("failed to send the deliveries that are due", error);
+			this.arm(this.ctx.now().getTime() + FAILURE_PASS_MS);
 		}
 	}
 
 	// ---- internals ---------------------------------------------------------------
+
+	/**
+	 * The time of the next pass: the next retry, or the time when a delivery
+	 * in progress becomes old. A server that stopped during a send leaves
+	 * such a delivery.
+	 */
+	private async nextDue(): Promise<number | undefined> {
+		const [pending] = await this.ctx.store.find(
+			"webhook_deliveries",
+			{
+				where: [{ field: "state", op: "eq", value: "pending" }],
+				sort: [{ field: "nextAttemptAt" }],
+				limit: 1,
+			},
+			{ consistent: true },
+		);
+		const [sending] = await this.ctx.store.find(
+			"webhook_deliveries",
+			{
+				where: [{ field: "state", op: "eq", value: "sending" }],
+				sort: [{ field: "updatedAt" }],
+				limit: 1,
+			},
+			{ consistent: true },
+		);
+		const times = [
+			...(pending ? [new Date(pending.nextAttemptAt as string).getTime()] : []),
+			...(sending
+				? [new Date(sending.updatedAt).getTime() + SENDING_STALE_MS]
+				: []),
+		];
+		return times.length > 0 ? Math.min(...times) : undefined;
+	}
 
 	/**
 	 * Sends one attempt of a pending delivery. A conditional write claims the
@@ -531,19 +560,27 @@ export class WebhookService {
 					),
 				);
 			}
+			// The conditions match this claim only. A recovered and claimed again row has more attempts.
 			await this.ctx.store.update("webhook_deliveries", next, {
-				where: [{ field: "state", op: "eq", value: "sending" }],
+				where: [
+					{ field: "state", op: "eq", value: "sending" },
+					{ field: "attempts", op: "eq", value: row.attempts },
+				],
 			});
-			await this.recordHealth(
-				endpoint.id,
-				response.ok,
-				row.schedule === "auto" && next.state === "failed",
-			);
 			if (next.nextAttemptAt) {
 				this.arm(new Date(next.nextAttemptAt).getTime());
 			}
+			// A failed test or manual retry does not count as a failure of the endpoint.
+			if (row.schedule === "auto" || response.ok) {
+				await this.recordHealth(
+					endpoint.id,
+					response.ok,
+					row.schedule === "auto" && next.state === "failed",
+				);
+			}
 		} catch (error) {
 			logError(`failed to deliver ${row.id}`, error);
+			this.arm(this.ctx.now().getTime() + FAILURE_PASS_MS);
 		}
 	}
 
@@ -560,7 +597,10 @@ export class WebhookService {
 		};
 		delete next.nextAttemptAt;
 		await this.ctx.store.update("webhook_deliveries", next, {
-			where: [{ field: "state", op: "eq", value: "sending" }],
+			where: [
+				{ field: "state", op: "eq", value: "sending" },
+				{ field: "attempts", op: "eq", value: row.attempts },
+			],
 		});
 	}
 
@@ -580,9 +620,29 @@ export class WebhookService {
 	/**
 	 * Records the result of an attempt on the endpoint. When a delivery uses
 	 * all its attempts and the endpoint failed for 5 days, the server
-	 * disables the endpoint.
+	 * disables the endpoint. The writes for one endpoint run one after the
+	 * other, because one change can send many events to one endpoint. This
+	 * method never throws.
 	 */
 	private async recordHealth(
+		id: string,
+		ok: boolean,
+		exhausted: boolean,
+	): Promise<void> {
+		const previous = this.healthWrites.get(id) ?? Promise.resolve();
+		const write = previous
+			.then(() => this.writeHealth(id, ok, exhausted))
+			.catch((error: unknown) =>
+				logError(`failed to record the result for ${id}`, error),
+			);
+		this.healthWrites.set(id, write);
+		await write;
+		if (this.healthWrites.get(id) === write) {
+			this.healthWrites.delete(id);
+		}
+	}
+
+	private async writeHealth(
 		id: string,
 		ok: boolean,
 		exhausted: boolean,
@@ -608,6 +668,8 @@ export class WebhookService {
 				next.enabled = false;
 				next.disabledReason = "failures";
 				next.disabledAt = iso(now);
+				// A form from before this change must not turn the endpoint on again.
+				next.revision = current.revision + 1;
 				console.error(
 					`[webhooks] disabled ${id}: its events failed since ${failingSince}`,
 				);
@@ -624,7 +686,7 @@ export class WebhookService {
 			{
 				where: [
 					{ field: "state", op: "eq", value: "sending" },
-					{ field: "updatedAt", op: "lt", value: cutoff },
+					{ field: "updatedAt", op: "lte", value: cutoff },
 				],
 			},
 			{ consistent: true },
@@ -657,16 +719,15 @@ export class WebhookService {
 	}
 
 	/** Runs a pass at the given time. One timer at a time. */
-	private planSweep(dueAt: string | undefined): void {
+	private planSweep(due: number | undefined): void {
 		if (this.sweepTimer) {
 			clearTimeout(this.sweepTimer);
 			this.sweepTimer = undefined;
 		}
-		if (dueAt === undefined) {
+		if (due === undefined) {
 			this.sweepDue = Number.POSITIVE_INFINITY;
 			return;
 		}
-		const due = new Date(dueAt).getTime();
 		this.sweepDue = due;
 		const timer = setTimeout(
 			() => {
@@ -681,12 +742,12 @@ export class WebhookService {
 		this.sweepTimer = timer;
 	}
 
-	/** Plans a pass for one retry. An earlier timer stays. */
+	/** Plans a pass at the given time. An earlier timer stays. */
 	private arm(due: number): void {
 		if (this.sweepTimer && this.sweepDue <= due) {
 			return;
 		}
-		this.planSweep(new Date(due).toISOString());
+		this.planSweep(due);
 	}
 
 	/** Refuses a private address when the webhook channel does not allow it. */
@@ -742,7 +803,14 @@ export class WebhookService {
 				updatedAt: iso(this.ctx.now()),
 			};
 			next.secret = this.box.rotate(next.secret, secretContext(id));
-			if (next.previousSecret) {
+			if (
+				next.previousSecret &&
+				(next.previousSecretExpiresAt as string) <= next.updatedAt
+			) {
+				// The old secret does not sign any more. Do not keep it.
+				delete next.previousSecret;
+				delete next.previousSecretExpiresAt;
+			} else if (next.previousSecret) {
 				next.previousSecret = this.box.rotate(
 					next.previousSecret,
 					secretContext(id),

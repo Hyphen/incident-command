@@ -30,7 +30,8 @@ export default async function WebhookEndpointPage({
 }) {
 	const { id } = await params;
 	const query = await searchParams;
-	const page = Math.max(1, Number(query.page) || 1);
+	const requested = Number(query.page);
+	const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
 	const { actor, services, app } = await requireMember("admin");
 	const endpoint = await services.webhooks
 		.get(actor, id)

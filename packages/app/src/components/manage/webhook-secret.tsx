@@ -49,6 +49,15 @@ export function WebhookSecret({
 					name="intent"
 					value="rotate"
 					disabled={pending}
+					onClick={(event) => {
+						if (
+							!window.confirm(
+								"Rotate the signing secret? Your receiver must change to the new secret in 24 hours.",
+							)
+						) {
+							event.preventDefault();
+						}
+					}}
 					className={buttonClass.secondary}
 				>
 					Rotate secret

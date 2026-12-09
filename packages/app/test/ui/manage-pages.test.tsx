@@ -2654,7 +2654,7 @@ describe("admin pages", () => {
 	});
 
 	it("lists webhook endpoints and adds one with a secret that shows one time", async () => {
-		const { app, services, sender } = await setupApp({
+		const { app, services } = await setupApp({
 			ENCRYPTION_KEY: "k".repeat(32),
 		});
 		await signIn(app, "admin");
@@ -2696,8 +2696,11 @@ describe("admin pages", () => {
 			enabled: false,
 		});
 		await services.webhooks.sendTest(SYSTEM_ACTOR, created?.id as string);
-		sender.results = [{ ok: false, status: 500, error: new Error("500") }];
-		await services.webhooks.sendTest(SYSTEM_ACTOR, failing.id);
+		const failingDoc = await app.store.get("webhook_endpoints", failing.id);
+		await app.store.update("webhook_endpoints", {
+			...(failingDoc as NonNullable<typeof failingDoc>),
+			failingSince: "2026-11-01T12:00:00.000Z",
+		});
 		const stored = await app.store.get("webhook_endpoints", off.id);
 		await app.store.update("webhook_endpoints", {
 			...(stored as NonNullable<typeof stored>),
@@ -2774,6 +2777,13 @@ describe("admin pages", () => {
 		const user = userEvent.setup();
 		await user.click(screen.getByRole("button", { name: "Show secret" }));
 		expect(await screen.findByText(secret)).toBeInTheDocument();
+		// The person must confirm a rotation.
+		const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+		await user.click(screen.getByRole("button", { name: "Rotate secret" }));
+		await expect(
+			services.webhooks.revealSecret(SYSTEM_ACTOR, endpoint.id),
+		).resolves.toBe(secret);
+		confirm.mockReturnValueOnce(true);
 		await user.click(screen.getByRole("button", { name: "Rotate secret" }));
 		expect(
 			await screen.findByText(
@@ -2808,6 +2818,12 @@ describe("admin pages", () => {
 		).not.toBeInTheDocument();
 		expect(screen.getAllByText(/Next attempt/).length).toBeGreaterThan(0);
 		second.unmount();
+		// A page number that is not a positive integer shows the first page.
+		const invalid = render(await page({ page: "0" }));
+		expect(
+			screen.queryByRole("link", { name: "Newer" }),
+		).not.toBeInTheDocument();
+		invalid.unmount();
 		render(await page({ page: "2" }));
 		expect(screen.getByRole("link", { name: "Newer" })).toHaveAttribute(
 			"href",

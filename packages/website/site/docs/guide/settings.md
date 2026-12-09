@@ -207,6 +207,7 @@ To send a failed delivery again, select **Send again**. The delivery keeps its i
 
 1. Select the URL of the endpoint.
 2. In **Signing secret**, select **Show secret** or **Rotate secret**.
+3. If you selected **Rotate secret**, confirm the rotation.
 
 After a rotation, each request has two signatures for 24 hours. Change the secret of your receiver in this time.
 

@@ -261,6 +261,16 @@ describe("WebhookService endpoints", () => {
 			disabledAt: "2026-11-01T00:00:00.000Z",
 			failingSince: "2026-10-27T00:00:00.000Z",
 		});
+		// A save that does not change the switch keeps the record.
+		const described = await t.services.webhooks.update(ADMIN, saved.id, {
+			description: "Paging",
+			enabled: false,
+		});
+		expect(described).toMatchObject({
+			enabled: false,
+			disabledReason: "failures",
+			failingSince: "2026-10-27T00:00:00.000Z",
+		});
 		const enabled = await t.services.webhooks.update(ADMIN, saved.id, {
 			enabled: true,
 		});
@@ -323,6 +333,10 @@ describe("WebhookService endpoints", () => {
 		);
 
 		t.clock.advance(WEBHOOK_ROTATION_OVERLAP_MS);
+		await t.services.webhooks.update(ADMIN, saved.id, { description: "Ops" });
+		const stored = await t.store.get("webhook_endpoints", saved.id);
+		expect(stored).not.toHaveProperty("previousSecret");
+		expect(stored).not.toHaveProperty("previousSecretExpiresAt");
 		await t.services.webhooks.sendTest(ADMIN, saved.id);
 		const after = t.sender.requests[1]?.headers as Record<string, string>;
 		expect(after["webhook-signature"]).toBe(
@@ -523,6 +537,10 @@ describe("WebhookService deliveries", () => {
 			expect(row).toMatchObject({ state: "failed", attempts: 1, error });
 			expect(row.responseStatus).toBe(responseStatus);
 		}
+		// A failed test event does not mark the endpoint as failing.
+		expect(await t.services.webhooks.get(ADMIN, saved.id)).not.toHaveProperty(
+			"failingSince",
+		);
 	});
 
 	it("disables an endpoint after its events fail for 5 days", async () => {
@@ -556,6 +574,8 @@ describe("WebhookService deliveries", () => {
 			enabled: false,
 			disabledReason: "failures",
 		});
+		// A form from before the change gets a conflict.
+		expect(disabled.revision).toBe(saved.revision + 1);
 		const failedFor =
 			new Date(disabled.disabledAt as string).getTime() -
 			new Date(disabled.failingSince as string).getTime();
@@ -722,6 +742,99 @@ describe("WebhookService deliveries", () => {
 		expect(error).toHaveBeenCalledWith(
 			"[webhooks] failed to send the deliveries that are due: offline",
 		);
+		// The next pass starts the delivery again.
+		t.clock.advance(2 * MINUTE);
+		await t.services.webhooks.sweep();
+		expect(await onlyDelivery(t, saved.id)).toMatchObject({
+			state: "succeeded",
+			attempts: 2,
+		});
+	});
+
+	it("starts a pass when a delivery that a stopped server left becomes old", async () => {
+		vi.useFakeTimers();
+		try {
+			const t = context();
+			const { endpoint: saved } = await endpoint(t);
+			const now = t.clock.now().toISOString();
+			await t.store.insert("webhook_deliveries", {
+				id: "whd_left",
+				endpointId: saved.id,
+				eventType: "incident.created_v1",
+				body: "{}",
+				state: "sending",
+				schedule: "auto",
+				attempts: 0,
+				createdAt: now,
+				updatedAt: now,
+			});
+			// The server starts again at once. The delivery is not old yet.
+			await t.services.webhooks.sweep();
+			expect(t.sender.requests).toHaveLength(0);
+			t.clock.advance(2 * MINUTE);
+			await vi.advanceTimersByTimeAsync(2 * MINUTE);
+			await vi.waitFor(async () =>
+				expect(
+					await t.store.get("webhook_deliveries", "whd_left"),
+				).toMatchObject({ state: "succeeded", attempts: 2 }),
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("records each result when one change sends many events to one endpoint", async () => {
+		const t = context();
+		const { endpoint: saved } = await endpoint(t);
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		t.sender.result = { ok: false, status: 500, error: new Error("500") };
+		const services = [];
+		for (let index = 0; index < 12; index++) {
+			services.push(
+				await t.services.catalog.create(ADMIN, { name: `API ${index}` }),
+			);
+		}
+		// The answers come back at the same time.
+		const release = t.sender.hold();
+		await Promise.all(
+			services.map((item) =>
+				t.services.catalog.setStatus(ADMIN, item.id, "major_outage"),
+			),
+		);
+		await vi.waitFor(() => expect(t.sender.requests).toHaveLength(12));
+		release();
+		await vi.waitFor(async () => {
+			const rows = await deliveriesOf(t, saved.id);
+			expect(rows).toHaveLength(12);
+			expect(rows.every((row) => row.attempts === 1)).toBe(true);
+		});
+		await vi.waitFor(async () =>
+			expect(
+				(await t.services.webhooks.get(ADMIN, saved.id)).lastFailureAt,
+			).toBeDefined(),
+		);
+		expect(error).not.toHaveBeenCalled();
+		const rows = await deliveriesOf(t, saved.id);
+		expect(rows.every((row) => row.state === "pending")).toBe(true);
+		expect((await t.services.webhooks.get(ADMIN, saved.id)).failingSince).toBe(
+			t.clock.now().toISOString(),
+		);
+	});
+
+	it("logs a failed write of the result", async () => {
+		const store = new LockedStore();
+		const t = createTestContext({ env: { ENCRYPTION_KEY: KEY }, store });
+		const { endpoint: saved } = await endpoint(t);
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		store.locked = "webhook_endpoints";
+		const s = await service(t);
+		await t.services.catalog.setStatus(ADMIN, s.id, "major_outage");
+		await vi.waitFor(() =>
+			expect(error).toHaveBeenCalledWith(
+				`[webhooks] failed to record the result for ${saved.id}: ${WEBHOOK_ENDPOINT_CHANGED}`,
+			),
+		);
+		expect((await onlyDelivery(t, saved.id)).state).toBe("succeeded");
 	});
 
 	it("sends again only a failed delivery", async () => {
