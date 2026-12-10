@@ -7,21 +7,29 @@ import type { Actor, Role } from "@/lib/domain/types";
 import { type FlashKind, readFlash } from "@/lib/flash";
 import { SYSTEM_ACTOR } from "@/lib/services/context";
 import { memberActor } from "@/lib/services/members";
-import { Clock, EMAIL_ENV, FakeNotifier, FakeWebhookSender } from "../helpers";
+import {
+	Clock,
+	EMAIL_ENV,
+	FakeInboundHttp,
+	FakeNotifier,
+	FakeWebhookSender,
+} from "../helpers";
 import { cookieJar, NotFound, Redirect } from "./next-state";
 
 export async function setupApp(env: Record<string, string> = {}) {
 	const clock = new Clock();
 	const notifier = new FakeNotifier();
 	const sender = new FakeWebhookSender();
+	const http = new FakeInboundHttp();
 	const app = await createApp({
 		config: loadConfig({ ...EMAIL_ENV, ...env }),
 		notifier,
 		webhookSender: sender.send,
+		inboundHttp: http.fetch,
 		now: clock.now,
 	});
 	setApp(app);
-	return { app, clock, notifier, sender, services: app.services };
+	return { app, clock, notifier, sender, http, services: app.services };
 }
 
 export async function signIn(

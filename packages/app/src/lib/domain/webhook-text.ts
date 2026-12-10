@@ -47,6 +47,14 @@ export const WEBHOOK_EVENT_TEXT: Record<
 		label: "Service status changed",
 		description: "The status of a service changes.",
 	},
+	"alert.fired_v1": {
+		label: "Alert fired",
+		description: "An email to an alert source creates a new alert.",
+	},
+	"alert.resolved_v1": {
+		label: "Alert resolved",
+		description: "An email or a person resolves an alert.",
+	},
 	"webhook.test_v1": {
 		label: "Test event",
 		description: "A person sends a test event from the portal.",

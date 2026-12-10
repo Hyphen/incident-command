@@ -4,7 +4,8 @@ export type SettingsSection =
 	| "general"
 	| "branding"
 	| "notifications"
-	| "webhooks";
+	| "webhooks"
+	| "alerts";
 
 export const SETTINGS_SECTIONS: {
 	key: SettingsSection;
@@ -19,6 +20,7 @@ export const SETTINGS_SECTIONS: {
 		href: "/manage/settings/notifications",
 	},
 	{ key: "webhooks", label: "Webhooks", href: "/manage/settings/webhooks" },
+	{ key: "alerts", label: "Alerts", href: "/manage/settings/alerts" },
 ];
 
 /**

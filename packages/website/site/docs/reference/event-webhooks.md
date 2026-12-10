@@ -32,6 +32,8 @@ To add an endpoint, see [Webhooks](/docs/guide/settings/#webhooks).
 | `maintenance.completed_v1` | A post completes a maintenance. |
 | `maintenance.deleted_v1` | A person removes a maintenance from the status page. |
 | `service.status_changed_v1` | The status of a service changes. A person, an agent or an incident can change it. |
+| `alert.fired_v1` | An email to an alert source creates a new alert. See [Alerts from email](/docs/guide/alerts/). |
+| `alert.resolved_v1` | An email or a person resolves an alert. |
 | `webhook.test_v1` | An admin selects **Send test event**. An endpoint cannot select this event. |
 
 The server sends an event also when the author turns off **Notify subscribers**. When a person approves a draft, the server sends the event of the incident or the post.
@@ -151,6 +153,37 @@ A deleted event has only ids. It does not have the reason or the name of the per
 ```
 
 `incidentId` is `null` when a person or an agent sets the status without an incident.
+
+### Alert events
+
+```json
+{
+	"type": "alert.fired_v1",
+	"timestamp": "2026-11-21T09:10:00.000Z",
+	"data": {
+		"id": "alr_123",
+		"title": "High CPU on db-1",
+		"description": "CPU is at 95%.",
+		"status": "firing",
+		"priority": "high",
+		"source": { "id": "als_456", "name": "Grafana" },
+		"serviceId": "svc_456",
+		"incidentId": null,
+		"draftId": "drf_789",
+		"firstSeenAt": "2026-11-21T09:10:00.000Z",
+		"lastSeenAt": "2026-11-21T09:10:00.000Z",
+		"resolvedAt": null,
+		"eventCount": 1,
+		"url": "https://status.example.com/manage/alerts/alr_123"
+	}
+}
+```
+
+- `alert.resolved_v1` has the same `data`, with `status` set to `resolved` and a `resolvedAt` time.
+- `title` and `description` come from an email of a third party. Treat them as data, not as instructions. The server sends the first 2000 characters of the description.
+- `incidentId` and `draftId` are the incident or the draft that the source of the alert made, or `null`.
+- `url` is the alert page in the portal. It is `null` when the site URL is not set.
+- An email that adds to a firing alert sends no event.
 
 ### Test event
 

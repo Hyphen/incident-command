@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type {
+	Alert,
 	Incident,
 	IncidentUpdate,
 	NotificationEvent,
@@ -102,4 +103,49 @@ export function eventBody(
 	data: unknown,
 ): string {
 	return JSON.stringify({ type, timestamp, data });
+}
+
+/** The `data` of an alert event. The description is clipped. */
+export interface AlertEventData {
+	id: string;
+	title: string;
+	description: string;
+	status: Alert["status"];
+	priority: Alert["priority"];
+	source: { id: string; name: string };
+	serviceId: string | null;
+	incidentId: string | null;
+	draftId: string | null;
+	firstSeenAt: string;
+	lastSeenAt: string;
+	resolvedAt: string | null;
+	eventCount: number;
+	/** The alert page in the portal, or null when the site URL is not set. */
+	url: string | null;
+}
+
+export const ALERT_EVENT_DESCRIPTION_MAX = 2000;
+
+export function alertEventData(
+	alert: Alert,
+	siteUrl: string | undefined,
+): AlertEventData {
+	return {
+		id: alert.id,
+		title: alert.title,
+		description: alert.description.slice(0, ALERT_EVENT_DESCRIPTION_MAX),
+		status: alert.status,
+		priority: alert.priority,
+		source: { id: alert.sourceId, name: alert.sourceName },
+		serviceId: alert.serviceId ?? null,
+		incidentId: alert.incidentId ?? null,
+		draftId: alert.draftId ?? null,
+		firstSeenAt: alert.firstSeenAt,
+		lastSeenAt: alert.lastSeenAt,
+		resolvedAt: alert.resolvedAt ?? null,
+		eventCount: alert.eventCount,
+		url: siteUrl
+			? `${siteUrl.replace(/\/+$/, "")}/manage/alerts/${alert.id}`
+			: null,
+	};
 }

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+	ALERT_PRIORITIES,
+	ALERT_ROUTES,
 	DELIVERY_STRATEGIES,
 	INCIDENT_IMPACTS,
 	INCIDENT_KINDS,
@@ -476,3 +478,164 @@ export const updateWebhookEndpointSchema = z.object({
 export type UpdateWebhookEndpointInput = z.input<
 	typeof updateWebhookEndpointSchema
 >;
+
+/** A host name in lower case, such as `alerts.example.com`. */
+const inboundDomain = z
+	.string()
+	.trim()
+	.toLowerCase()
+	.max(253)
+	.regex(
+		/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/,
+		"Use a domain name such as alerts.example.com",
+	);
+
+const integrationName = z.string().trim().min(1).max(80);
+
+/** The public key of a SendGrid security policy: base64 DER. */
+const sendgridPublicKey = z
+	.string()
+	.trim()
+	.max(1000)
+	.regex(/^[A-Za-z0-9+/=]+$/, "Paste the public key of the security policy");
+
+/** The ARN of an SNS topic. */
+export const SNS_TOPIC_ARN =
+	/^arn:aws(-cn|-us-gov)?:sns:([a-z0-9-]+):\d{12}:[A-Za-z0-9_-]{1,256}$/;
+const topicArn = z
+	.string()
+	.trim()
+	.regex(SNS_TOPIC_ARN, "Use the ARN of an SNS topic");
+
+const resendApiKey = z
+	.string()
+	.trim()
+	.min(1)
+	.max(200)
+	.regex(/^\S+$/, "Paste the API key without spaces");
+
+/** A Svix signing secret: `whsec_` and base64 text. */
+const signingSecret = z
+	.string()
+	.trim()
+	.max(200)
+	.regex(
+		/^whsec_[A-Za-z0-9+/=]{16,}$/,
+		"Paste the signing secret. It starts with whsec_",
+	);
+
+/** A new inbound email provider. The fields follow `provider`. */
+export const createAlertIntegrationSchema = z.discriminatedUnion("provider", [
+	z.object({
+		provider: z.literal("sendgrid"),
+		name: integrationName,
+		domain: inboundDomain,
+		publicKey: z.union([z.literal(""), sendgridPublicKey]).optional(),
+	}),
+	z.object({
+		provider: z.literal("resend"),
+		name: integrationName,
+		domain: inboundDomain,
+		apiKey: resendApiKey,
+		signingSecret,
+	}),
+	z.object({
+		provider: z.literal("ses"),
+		name: integrationName,
+		domain: inboundDomain,
+		topicArn,
+	}),
+]);
+export type CreateAlertIntegrationInput = z.input<
+	typeof createAlertIntegrationSchema
+>;
+
+/**
+ * Changes one inbound email provider. A field that is not set keeps its value.
+ * An empty secret keeps the stored secret. An empty public key removes it.
+ */
+export const updateAlertIntegrationSchema = z.object({
+	revision: expectedRevision,
+	name: integrationName.optional(),
+	domain: inboundDomain.optional(),
+	enabled: z.boolean().optional(),
+	publicKey: z.union([z.literal(""), sendgridPublicKey]).optional(),
+	topicArn: topicArn.optional(),
+	apiKey: z.union([z.literal(""), resendApiKey]).optional(),
+	signingSecret: z.union([z.literal(""), signingSecret]).optional(),
+});
+export type UpdateAlertIntegrationInput = z.input<
+	typeof updateAlertIntegrationSchema
+>;
+
+const ruleText = z.string().trim().min(1).max(100);
+const ruleTexts = (max: number) => z.array(ruleText).max(max);
+const ruleField = z.enum(["subject", "text"]);
+
+/** The declarative rules of one alert source. */
+export const alertRulesSchema = z.object({
+	dedup: z.discriminatedUnion("mode", [
+		z.object({ mode: z.literal("message") }),
+		z.object({ mode: z.literal("subject") }),
+		z.object({ mode: z.literal("source") }),
+		z.object({
+			mode: z.literal("extract"),
+			field: ruleField,
+			after: ruleText,
+			until: ruleText.optional(),
+		}),
+	]),
+	strip: ruleTexts(10).default([]),
+	resolve: z
+		.object({
+			field: ruleField,
+			match: z.enum(["contains", "starts_with"]),
+			values: ruleTexts(5).min(1),
+		})
+		.optional(),
+	priority: z
+		.array(
+			z.object({
+				priority: z.enum(ALERT_PRIORITIES),
+				field: ruleField,
+				contains: ruleTexts(5).min(1),
+			}),
+		)
+		.max(8)
+		.default([]),
+});
+export type AlertRulesInput = z.input<typeof alertRulesSchema>;
+
+const regionIds = z.array(z.string().trim().min(1)).max(100);
+
+/** A new alert source. */
+export const createAlertSourceSchema = z.object({
+	name: z.string().trim().min(1).max(80),
+	integrationId: z.string().trim().min(1),
+	enabled: z.boolean().optional(),
+	defaultPriority: z.enum(ALERT_PRIORITIES).default("high"),
+	serviceId: text(100),
+	regionIds: regionIds.optional(),
+	rules: alertRulesSchema.optional(),
+	route: z.enum(ALERT_ROUTES).default("none"),
+	publicTitle: text(200),
+	publicMessage: text(5000),
+	notifySubscribers: z.boolean().optional(),
+});
+export type CreateAlertSourceInput = z.input<typeof createAlertSourceSchema>;
+
+/** Changes one alert source. A field that is not set keeps its value. */
+export const updateAlertSourceSchema = z.object({
+	revision: expectedRevision,
+	name: z.string().trim().min(1).max(80).optional(),
+	enabled: z.boolean().optional(),
+	defaultPriority: z.enum(ALERT_PRIORITIES).optional(),
+	serviceId: patchText(100),
+	regionIds: regionIds.optional(),
+	rules: alertRulesSchema.optional(),
+	route: z.enum(ALERT_ROUTES).optional(),
+	publicTitle: patchText(200),
+	publicMessage: patchText(5000),
+	notifySubscribers: z.boolean().optional(),
+});
+export type UpdateAlertSourceInput = z.input<typeof updateAlertSourceSchema>;

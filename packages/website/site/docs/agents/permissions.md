@@ -33,6 +33,11 @@ The portal shows each permission with its label. The tools and the API use the k
 | `incidents.publish`   | Publish incidents and maintenance | Editor       | Declare, update and resolve incidents. Schedule maintenance.                                          | Yes               |
 | `notifications.send`  | Notify subscribers                | Editor       | Send email, text messages and webhooks when the agent publishes. It requires `incidents.publish`.     | Yes               |
 | `drafts.review`       | Review drafts                     | Editor       | Change, approve or discard a notification draft.                                                      | No                |
+| `alerts.read`         | Read alerts                       | Viewer       | Read the alerts from inbound email and their emails. The text comes from a third party.               | Yes               |
+| `alerts.manage`       | Resolve alerts                    | Editor       | Resolve alerts. Create a draft incident from an alert.                                                | Yes               |
+| `alerts.sources.read` | Read alert sources                | Admin        | Read the alert sources, with their email addresses.                                                   | Yes               |
+| `alerts.sources.manage` | Manage alert sources            | Admin        | Add, change and remove alert sources. A source can create a draft or an incident from an email.       | Yes               |
+| `alerts.integrations` | Change inbound email providers    | Admin        | Add, change and remove the inbound email providers and their secrets.                                 | No                |
 | `incidents.edit`      | Edit incidents                    | Editor       | Change the services, the regions or the maintenance window of an incident.                            | Yes               |
 | `incidents.delete`    | Delete incidents                  | Editor       | Remove incidents and maintenance from the public view.                                                | Yes               |
 | `services.write`      | Edit services                     | Editor       | Add and edit services and regions.                                                                    | Yes               |
@@ -57,11 +62,12 @@ The portal shows each permission with its label. The tools and the API use the k
 
 ## Person-only permissions
 
-Three permissions are only for people. An agent cannot hold them:
+Four permissions are only for people. An agent cannot hold them:
 
 - `drafts.review`: an agent cannot change, approve or discard a draft. A person reviews each draft. See [Review notification drafts](/docs/guide/drafts/).
 - `channels.providers`: an agent cannot add notification providers or read their credentials. An admin adds providers and credentials in the portal. See [Notification providers](/docs/operate/notifications/).
 - `webhooks.secrets`: an agent cannot read or rotate the signing secret of a webhook endpoint. An admin reads the secret in the portal. See [Event webhooks](/docs/reference/event-webhooks/).
+- `alerts.integrations`: an agent cannot add an inbound email provider or change its URL and secrets. See [Inbound email](/docs/reference/inbound-email/).
 
 ## Rules for a change to permissions
 

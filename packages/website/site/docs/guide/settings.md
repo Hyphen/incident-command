@@ -1,11 +1,11 @@
 ---
 title: Settings
 navTitle: Settings
-description: Change the name, links, uptime window and two-factor rule of your status page, turn notification channels on and off, add webhook endpoints, and clear test incidents in development mode.
+description: Change the name, links, uptime window and two-factor rule of your status page, turn notification channels on and off, add webhook endpoints and alert sources, and clear test incidents in development mode.
 order: 8
 ---
 
-The **Settings** page has four sections: **General**, **Branding**, **Notifications** and **Webhooks**. Select a section at the top of the page.
+The **Settings** page has five sections: **General**, **Branding**, **Notifications**, **Webhooks** and **Alerts**. Select a section at the top of the page.
 
 You must be an admin to use the **Settings** page.
 
@@ -218,3 +218,12 @@ After a rotation, each request has two signatures for 24 hours. Change the secre
 3. Select **Save**.
 
 When the events of an endpoint fail for 5 days, the server disables the endpoint. The list shows **Disabled after failures**. Repair the receiver, send a test event, and then turn on the endpoint again.
+
+## Alerts
+
+The **Alerts** section has the email providers and the alert sources. An email to the address of a source creates an alert. A source can also create a draft incident or publish an incident.
+
+- To add a provider or a source, see [Alerts from email](/docs/guide/alerts/).
+- To set up SendGrid, Resend or Amazon SES, see [Inbound email](/docs/reference/inbound-email/).
+
+The list of providers shows the state of each provider, for example **No signature check** or **Waits for the SNS subscription**.

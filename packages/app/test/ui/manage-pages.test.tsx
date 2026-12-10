@@ -1,5 +1,6 @@
 import {
 	act,
+	cleanup,
 	fireEvent,
 	render,
 	screen,
@@ -12,6 +13,9 @@ import AgentPage from "@/app/manage/(portal)/agents/[id]/page";
 import AgentsLoading from "@/app/manage/(portal)/agents/loading";
 import NewAgentPage from "@/app/manage/(portal)/agents/new/page";
 import AgentsPage from "@/app/manage/(portal)/agents/page";
+import AlertPage from "@/app/manage/(portal)/alerts/[id]/page";
+import AlertsLoading from "@/app/manage/(portal)/alerts/loading";
+import AlertsPage from "@/app/manage/(portal)/alerts/page";
 import DraftPage from "@/app/manage/(portal)/drafts/[id]/page";
 import DraftsPage from "@/app/manage/(portal)/drafts/page";
 import IncidentPage from "@/app/manage/(portal)/incidents/[id]/page";
@@ -23,6 +27,9 @@ import MembersPage from "@/app/manage/(portal)/members/page";
 import DashboardPage from "@/app/manage/(portal)/page";
 import RegionsPage from "@/app/manage/(portal)/regions/page";
 import ServicesPage from "@/app/manage/(portal)/services/page";
+import AlertIntegrationPage from "@/app/manage/(portal)/settings/alerts/integrations/[id]/page";
+import AlertSettingsPage from "@/app/manage/(portal)/settings/alerts/page";
+import AlertSourcePage from "@/app/manage/(portal)/settings/alerts/sources/[id]/page";
 import BrandingPage from "@/app/manage/(portal)/settings/branding/page";
 import NotificationsSettingsPage from "@/app/manage/(portal)/settings/notifications/page";
 import SettingsPage from "@/app/manage/(portal)/settings/page";
@@ -38,7 +45,7 @@ import { SESSION_COOKIE } from "@/lib/auth";
 import { sha256 } from "@/lib/crypto";
 import { SYSTEM_ACTOR } from "@/lib/services/context";
 import { ICO_FAVICON, PNG_LOGO } from "../brand-asset-bytes";
-import { agentActor } from "../helpers";
+import { agentActor, defined } from "../helpers";
 import {
 	AGENT_REDIRECT,
 	authorizationQuery,
@@ -3199,5 +3206,546 @@ describe("admin pages", () => {
 		expect(
 			screen.getAllByRole("button", { name: "Sign out" }).length,
 		).toBeGreaterThan(0);
+	});
+});
+
+describe("alert pages", () => {
+	const DOMAIN = "alerts.example.com";
+	const KEY = { ENCRYPTION_KEY: "k".repeat(32) };
+
+	async function withSource(
+		services: Awaited<ReturnType<typeof setupApp>>["services"],
+		input: Record<string, unknown> = {},
+	) {
+		const { integration } = await services.alertIntegrations.create(
+			SYSTEM_ACTOR,
+			{
+				provider: "sendgrid",
+				name: "SendGrid",
+				domain: DOMAIN,
+			},
+		);
+		const created = await services.alertSources.create(SYSTEM_ACTOR, {
+			name: "Grafana",
+			integrationId: integration.id,
+			...input,
+		});
+		const source = defined(await services.alertSources.find(created.id));
+		let count = 0;
+		const record = (overrides: Record<string, unknown> = {}) => {
+			count++;
+			return services.alerts.record(source, {
+				provider: "sendgrid",
+				deliveryKey: `m:${count}@example.com`,
+				recipients: [],
+				from: "monitor@example.com",
+				subject: `Disk full ${count}`,
+				text: "The disk is full.",
+				receivedAt: "2026-11-02T12:00:00.000Z",
+				attachmentCount: 0,
+				...overrides,
+			});
+		};
+		return { integration, source, record };
+	}
+
+	it("lists the firing alerts with filters and pages", async () => {
+		const { app, services, clock } = await setupApp();
+		await signIn(app, "viewer");
+		render(await AlertsPage(rawFlash()));
+		expect(
+			screen.getByText("No alerts match the filters."),
+		).toBeInTheDocument();
+		cleanup();
+
+		const api = await services.catalog.create(SYSTEM_ACTOR, { name: "API" });
+		await services.catalog.create(SYSTEM_ACTOR, { name: "Web" });
+		const { source, record } = await withSource(services, {
+			serviceId: api.id,
+			rules: { dedup: { mode: "subject" } },
+		});
+		for (let i = 0; i < 51; i++) {
+			clock.advance(1000);
+			await record();
+		}
+		const first = defined((await services.alerts.list(SYSTEM_ACTOR)).alerts[0]);
+		await services.alerts.record(source, {
+			provider: "sendgrid",
+			deliveryKey: "m:again",
+			recipients: [],
+			from: "",
+			subject: first.title,
+			text: "",
+			receivedAt: "2026-11-02T12:00:00.000Z",
+			attachmentCount: 0,
+		});
+		await services.catalog.delete(SYSTEM_ACTOR, api.id);
+		const plain = await services.alertSources.create(SYSTEM_ACTOR, {
+			name: "No service",
+			integrationId: source.integrationId,
+		});
+		clock.advance(1000);
+		await services.alerts.record(
+			defined(await services.alertSources.find(plain.id)),
+			{
+				provider: "sendgrid",
+				deliveryKey: "m:plain",
+				recipients: [],
+				from: "",
+				subject: "Plain",
+				text: "",
+				receivedAt: "2026-11-02T12:00:00.000Z",
+				attachmentCount: 0,
+			},
+		);
+		render(
+			await AlertsPage(
+				rawFlash({ status: "bogus", priority: "high", page: "x" }),
+			),
+		);
+		expect(screen.getByLabelText("Status")).toHaveValue("firing");
+		expect(screen.getByLabelText("Priority")).toHaveValue("high");
+		expect(screen.getAllByRole("row")).toHaveLength(51);
+		expect(screen.getByRole("link", { name: "Older" })).toHaveAttribute(
+			"href",
+			"/manage/alerts?status=firing&priority=high&page=2",
+		);
+		expect(
+			screen.queryByRole("link", { name: "Newer" }),
+		).not.toBeInTheDocument();
+		// A viewer cannot read the sources, so the source filter has only "All".
+		expect(
+			within(screen.getByLabelText("Source")).getAllByRole("option"),
+		).toHaveLength(1);
+		cleanup();
+
+		await signIn(app, "admin");
+		render(
+			await AlertsPage(
+				rawFlash({
+					status: "all",
+					source: source.id,
+					service: "svc_x",
+					page: "2",
+				}),
+			),
+		);
+		expect(screen.getByLabelText("Status")).toHaveValue("all");
+		expect(screen.getByRole("link", { name: "Newer" })).toHaveAttribute(
+			"href",
+			`/manage/alerts?status=all&source=${source.id}&service=svc_x&page=1`,
+		);
+		cleanup();
+		render(await AlertsPage(rawFlash({ status: "firing" })));
+		expect(screen.getByText("2 emails")).toBeInTheDocument();
+		expect(
+			within(screen.getByLabelText("Service")).getByRole("option", {
+				name: "Web",
+			}),
+		).toBeInTheDocument();
+		expect(screen.getAllByText("Removed service").length).toBeGreaterThan(0);
+		expect(
+			within(
+				screen
+					.getByRole("link", { name: "Plain" })
+					.closest("tr") as HTMLElement,
+			).getByText("—"),
+		).toBeInTheDocument();
+		cleanup();
+		render(
+			await AlertPage({
+				params: params({ id: first.id }),
+				searchParams: params({}),
+			}),
+		);
+		expect(screen.getByText(/\(2 emails\)/)).toBeInTheDocument();
+		render(<AlertsLoading />);
+	});
+
+	it("shows an alert, its emails and the actions of an editor", async () => {
+		const { app, services } = await setupApp();
+		const api = await services.catalog.create(SYSTEM_ACTOR, { name: "API" });
+		const { record } = await withSource(services, { serviceId: api.id });
+		const event = await record({
+			text: "",
+			from: "",
+			subject: "",
+			attachmentCount: 2,
+		});
+		const id = event.alertId as string;
+		const page = () =>
+			AlertPage({ params: params({ id }), searchParams: params({}) });
+		await signIn(app, "viewer");
+		render(await page());
+		expect(screen.getByText("(no text)")).toBeInTheDocument();
+		expect(screen.getAllByText("(no subject)").length).toBeGreaterThan(0);
+		expect(
+			screen.getByText(/unknown sender · New alert · 2 attachments dropped/),
+		).toBeInTheDocument();
+		expect(screen.getByText("API")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Resolve" }),
+		).not.toBeInTheDocument();
+		cleanup();
+
+		await signIn(app, "editor");
+		render(await page());
+		expect(screen.getByRole("button", { name: "Resolve" })).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Create a draft incident" }),
+		).toBeInTheDocument();
+		cleanup();
+
+		await services.alerts.createDraft(SYSTEM_ACTOR, id);
+		await services.alerts.resolve(SYSTEM_ACTOR, id);
+		const stored = defined(await app.store.get("alerts", id));
+		await app.store.update("alerts", {
+			...stored,
+			incidentId: "inc_x",
+			serviceId: "svc_gone",
+			routingError: "The service was removed.",
+		});
+		await app.store.deleteMany("alert_events", {});
+		render(await page());
+		expect(
+			screen.getByRole("link", { name: "Open the draft" }),
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole("link", { name: "Open the incident" }),
+		).toHaveAttribute("href", "/manage/incidents/inc_x");
+		expect(screen.getByText("Removed service")).toBeInTheDocument();
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"The service was removed.",
+		);
+		expect(screen.getByText(/by System/)).toBeInTheDocument();
+		expect(
+			screen.getByText("No emails are kept for this alert."),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Resolve" }),
+		).not.toBeInTheDocument();
+		cleanup();
+
+		await app.store.update("alerts", {
+			...defined(await app.store.get("alerts", id)),
+			resolvedBy: undefined,
+			serviceId: undefined,
+		});
+		render(await page());
+		expect(screen.getByText("None")).toBeInTheDocument();
+		await expectNotFound(
+			AlertPage({
+				params: params({ id: "alr_none" }),
+				searchParams: params({}),
+			}),
+		);
+		vi.spyOn(services.alerts, "get").mockRejectedValueOnce(new Error("down"));
+		await expect(page()).rejects.toThrow("down");
+	});
+
+	it("shows the sources and providers and adds a provider", async () => {
+		const { app, services } = await setupApp();
+		await signIn(app, "admin");
+		const first = render(await AlertSettingsPage(flash()));
+		expect(
+			screen.getByRole("link", { name: "Alerts", current: "page" }),
+		).toBeInTheDocument();
+		expect(screen.getByText("No alert sources yet.")).toBeInTheDocument();
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"ENCRYPTION_KEY is not set",
+		);
+		expect(screen.getByRole("option", { name: "Resend" })).toBeDisabled();
+		expect(
+			screen.queryByRole("button", { name: "Add alert source" }),
+		).not.toBeInTheDocument();
+		const user = userEvent.setup();
+		await user.selectOptions(screen.getByLabelText("Provider"), "ses");
+		expect(screen.getByLabelText("SNS topic ARN")).toBeInTheDocument();
+		await user.selectOptions(screen.getByLabelText("Provider"), "sendgrid");
+		await user.type(screen.getByLabelText("Name"), "Main");
+		await user.type(screen.getByLabelText("Domain"), DOMAIN);
+		await user.click(
+			screen.getByRole("button", { name: "Add email provider" }),
+		);
+		const url = await screen.findByRole("status");
+		expect(url).toHaveTextContent("/api/inbound/email/ain_");
+		const [created] = await services.alertIntegrations.list(SYSTEM_ACTOR);
+		expect(
+			within(url.parentElement as HTMLElement).getByRole("link", {
+				name: "Open the setup steps",
+			}),
+		).toHaveAttribute(
+			"href",
+			`/manage/settings/alerts/integrations/${created?.id}`,
+		);
+		await user.clear(screen.getByLabelText("Domain"));
+		await user.type(screen.getByLabelText("Domain"), "bad");
+		await user.click(
+			screen.getByRole("button", { name: "Add email provider" }),
+		);
+		expect(await screen.findByText(/domain/)).toBeInTheDocument();
+		first.unmount();
+
+		const { integration } = await withSource(services);
+		await services.alertSources.update(
+			SYSTEM_ACTOR,
+			defined((await services.alertSources.list(SYSTEM_ACTOR))[0]).id,
+			{ enabled: false },
+		);
+		await services.alertSources.create(SYSTEM_ACTOR, {
+			name: "Draft source",
+			integrationId: integration.id,
+			route: "draft",
+		});
+		const { integration: ses } = await services.alertIntegrations.create(
+			SYSTEM_ACTOR,
+			{
+				provider: "ses",
+				name: "SES",
+				domain: DOMAIN,
+				topicArn: "arn:aws:sns:us-east-1:123456789012:alerts",
+			},
+		);
+		const { integration: off } = await services.alertIntegrations.create(
+			SYSTEM_ACTOR,
+			{
+				provider: "ses",
+				name: "Off",
+				domain: DOMAIN,
+				topicArn: "arn:aws:sns:us-east-1:123456789012:alerts",
+			},
+		);
+		await services.alertIntegrations.update(SYSTEM_ACTOR, off.id, {
+			enabled: false,
+		});
+		const { integration: confirmed } = await services.alertIntegrations.create(
+			SYSTEM_ACTOR,
+			{
+				provider: "ses",
+				name: "Confirmed",
+				domain: DOMAIN,
+				topicArn: "arn:aws:sns:us-east-1:123456789012:alerts",
+			},
+		);
+		await services.alertIntegrations.setConfirmed(confirmed.id, true);
+		render(await AlertSettingsPage(flash()));
+		const row = (name: string) =>
+			screen.getByRole("link", { name }).closest("li") as HTMLElement;
+		expect(row("Grafana")).toHaveTextContent("Disabled");
+		expect(row("Draft source")).toHaveTextContent("Create a draft");
+		expect(row("SendGrid")).toHaveTextContent("No signature check");
+		expect(row(ses.name)).toHaveTextContent("Waits for the SNS subscription");
+		expect(row("Off")).toHaveTextContent("Disabled");
+		expect(row("Confirmed")).toHaveTextContent("Enabled");
+		expect(
+			screen.getByRole("button", { name: "Add alert source" }),
+		).toBeInTheDocument();
+	});
+
+	it("marks a provider whose secrets do not decrypt", async () => {
+		const { app, services } = await setupApp(KEY);
+		await signIn(app, "admin");
+		const { integration } = await services.alertIntegrations.create(
+			SYSTEM_ACTOR,
+			{
+				provider: "resend",
+				name: "Resend",
+				domain: DOMAIN,
+				apiKey: "re_key",
+				signingSecret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+			},
+		);
+		const stored = defined(
+			await app.store.get("alert_integrations", integration.id),
+		);
+		await app.store.update("alert_integrations", {
+			...stored,
+			secrets: { apiKey: "broken" },
+		});
+		render(await AlertSettingsPage(flash()));
+		expect(screen.getByText("Secrets do not decrypt")).toBeInTheDocument();
+		expect(screen.getByRole("option", { name: "Resend" })).toBeEnabled();
+		await userEvent
+			.setup()
+			.selectOptions(screen.getByLabelText("Provider"), "resend");
+		expect(screen.getByLabelText("API key")).toBeRequired();
+		expect(screen.getByText("It starts with whsec_.")).toBeInTheDocument();
+		cleanup();
+
+		render(
+			await AlertIntegrationPage({
+				params: params({ id: integration.id }),
+				searchParams: params({}),
+			}),
+		);
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"The saved secrets do not decrypt",
+		);
+		expect(screen.getByLabelText("API key")).not.toBeRequired();
+		expect(
+			screen.getByText("Leave empty to keep the saved key."),
+		).toBeInTheDocument();
+		expect(screen.getByText(/Resend, add a webhook/)).toBeInTheDocument();
+	});
+
+	it("shows the setup of a provider and makes a new URL after a confirmation", async () => {
+		const { app, services, clock } = await setupApp();
+		await signIn(app, "admin");
+		const { integration, urlKey } = await services.alertIntegrations.create(
+			SYSTEM_ACTOR,
+			{
+				provider: "ses",
+				name: "SES",
+				domain: DOMAIN,
+				topicArn: "arn:aws:sns:us-east-1:123456789012:alerts",
+			},
+		);
+		const page = () =>
+			AlertIntegrationPage({
+				params: params({ id: integration.id }),
+				searchParams: params({}),
+			});
+		const first = render(await page());
+		expect(screen.getByText("None yet")).toBeInTheDocument();
+		expect(screen.getByText("Not confirmed")).toBeInTheDocument();
+		expect(screen.getByLabelText("SNS topic ARN")).toHaveValue(
+			"arn:aws:sns:us-east-1:123456789012:alerts",
+		);
+		const user = userEvent.setup();
+		const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+		await user.click(screen.getByRole("button", { name: "Make a new URL" }));
+		expect(
+			await services.alertIntegrations.authenticate(integration.id, urlKey),
+		).toBeDefined();
+		confirm.mockReturnValueOnce(true);
+		await user.click(screen.getByRole("button", { name: "Make a new URL" }));
+		expect(await screen.findByRole("status")).toHaveTextContent(
+			"/api/inbound/email/",
+		);
+		expect(
+			await services.alertIntegrations.authenticate(integration.id, urlKey),
+		).toBeUndefined();
+		first.unmount();
+
+		await services.alertIntegrations.noteReceived(integration.id);
+		await services.alertIntegrations.noteRejected(integration.id, "signature");
+		await services.alertIntegrations.setConfirmed(integration.id, true);
+		clock.advance(1000);
+		render(await page());
+		expect(screen.getByText(/Confirmed/)).toBeInTheDocument();
+		expect(
+			screen.getByText(/The signature of the request is not valid|signature/i),
+		).toBeInTheDocument();
+		await services.alertIntegrations.remove(SYSTEM_ACTOR, integration.id);
+		await expectNotFound(page());
+		vi.spyOn(services.alertIntegrations, "get").mockRejectedValueOnce(
+			new Error("down"),
+		);
+		await expect(page()).rejects.toThrow("down");
+	});
+
+	it("shows the errors of a new URL and the fields of SendGrid", async () => {
+		const { app, services } = await setupApp();
+		await signIn(app, "admin");
+		const { integration } = await services.alertIntegrations.create(
+			SYSTEM_ACTOR,
+			{
+				provider: "sendgrid",
+				name: "SendGrid",
+				domain: DOMAIN,
+			},
+		);
+		render(
+			await AlertIntegrationPage({
+				params: params({ id: integration.id }),
+				searchParams: params({}),
+			}),
+		);
+		expect(
+			screen.getByLabelText("Public key of the security policy"),
+		).toHaveValue("");
+		expect(screen.getByText(/mx\.sendgrid\.net/)).toBeInTheDocument();
+		await services.alertIntegrations.remove(SYSTEM_ACTOR, integration.id);
+		vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+		await userEvent
+			.setup()
+			.click(screen.getByRole("button", { name: "Make a new URL" }));
+		expect(await screen.findByRole("alert")).toHaveTextContent(integration.id);
+	});
+
+	it("shows a source with its address, its rules and its state", async () => {
+		const { app, services } = await setupApp();
+		await signIn(app, "admin");
+		const api = await services.catalog.create(SYSTEM_ACTOR, { name: "API" });
+		const eu = await services.regions.create(SYSTEM_ACTOR, { name: "EU" });
+		const { source } = await withSource(services, {
+			serviceId: api.id,
+			regionIds: [eu.id],
+			route: "incident",
+			publicTitle: "Degraded",
+			publicMessage: "We look.",
+			notifySubscribers: true,
+			rules: {
+				dedup: { mode: "extract", field: "text", after: "id=", until: ";" },
+				strip: ["[FIRING]"],
+				resolve: { field: "text", match: "contains", values: ["OK"] },
+				priority: [{ priority: "critical", field: "text", contains: ["down"] }],
+			},
+		});
+		const page = () =>
+			AlertSourcePage({
+				params: params({ id: source.id }),
+				searchParams: params({}),
+			});
+		const first = render(await page());
+		expect(
+			screen.getByText(`${source.addressToken}@${DOMAIN}`),
+		).toBeInTheDocument();
+		expect(screen.getByLabelText("Name")).toHaveValue("Grafana");
+		expect(screen.getByRole("checkbox", { name: "EU" })).toBeChecked();
+		expect(
+			screen.getByRole("radio", { name: /Publish an incident/ }),
+		).toBeChecked();
+		expect(screen.getByLabelText("Up to")).toHaveValue(";");
+		expect(screen.getByLabelText("Resolve texts")).toHaveValue("OK");
+		expect(screen.getByLabelText("Critical priority words")).toHaveValue(
+			"down",
+		);
+		expect(screen.getByLabelText("Look for priority words in")).toHaveValue(
+			"text",
+		);
+		expect(
+			screen.getByRole("checkbox", {
+				name: "Notify subscribers about the incident",
+			}),
+		).toBeChecked();
+		first.unmount();
+
+		for (const reason of ["rate", "open_limit"] as const) {
+			await services.alertSources.mutate(source.id, (current) => ({
+				...current,
+				throttledAt: "2026-11-02T12:00:00.000Z",
+				throttledReason: reason,
+			}));
+			const view = render(await page());
+			expect(
+				screen.getByText(
+					reason === "rate" ? /more than 60 emails/ : /too many firing alerts/,
+				),
+			).toBeInTheDocument();
+			view.unmount();
+		}
+		await services.alertSources.update(SYSTEM_ACTOR, source.id, {
+			rules: { dedup: { mode: "extract", field: "subject", after: "id=" } },
+		});
+		const plain = render(await page());
+		expect(screen.getByLabelText("Up to")).toHaveValue("");
+		plain.unmount();
+		await services.alertSources.remove(SYSTEM_ACTOR, source.id);
+		await expectNotFound(page());
+		vi.spyOn(services.alertSources, "get").mockRejectedValueOnce(
+			new Error("down"),
+		);
+		await expect(page()).rejects.toThrow("down");
 	});
 });

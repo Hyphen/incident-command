@@ -636,6 +636,7 @@ describe("WebhookService deliveries", () => {
 			store: t.store,
 			notifier: t.notifier,
 			webhookSender: t.sender.send,
+			inboundHttp: t.http.fetch,
 			config: t.config,
 			now: t.now,
 		});

@@ -10,14 +10,19 @@ import { promisify } from "node:util";
 
 const ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 
+/** Generates a random token of lower case letters and digits. */
+export function createToken(length = 24): string {
+	const bytes = randomBytes(length);
+	let token = "";
+	for (const byte of bytes) {
+		token += ID_ALPHABET[byte % ID_ALPHABET.length];
+	}
+	return token;
+}
+
 /** Generates a short, URL-safe, prefixed identifier such as `inc_8f3k2j1m0q9w7e5r`. */
 export function createId(prefix: string, length = 16): string {
-	const bytes = randomBytes(length);
-	let id = "";
-	for (const byte of bytes) {
-		id += ID_ALPHABET[byte % ID_ALPHABET.length];
-	}
-	return `${prefix}_${id}`;
+	return `${prefix}_${createToken(length)}`;
 }
 
 /** Generates a high-entropy secret token (base64url). */

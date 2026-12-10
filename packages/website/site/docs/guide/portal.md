@@ -19,12 +19,13 @@ The sidebar is on the left side of each portal page. On a small screen, the side
 | -------------------- | ------------------------------------------------------------------------------------------------------- | ----------- |
 | **Overview**         | The status, the uptime, the open incidents and the incident metrics.                                    | Viewer      |
 | **Incidents**        | The open, resolved and deleted incidents and maintenance. The notification drafts that wait for review. | Viewer      |
+| **Alerts**           | The alerts from the emails of your monitors. See [Alerts from email](/docs/guide/alerts/).              | Viewer      |
 | **Services**         | The services on the status page and the status of each service.                                         | Viewer      |
 | **Regions**          | The named regions that split the status page into tabs.                                                 | Viewer      |
 | **Members**          | The members of your team and the open invites.                                                          | Admin       |
 | **Agents**           | The agents that use the status page through MCP.                                                        | Viewer      |
 | **Subscribers**      | The email addresses, phone numbers and webhooks that get notifications.                                 | Admin       |
-| **Settings**         | The **General**, **Branding**, **Notifications** and **Webhooks** sections.                            | Admin       |
+| **Settings**         | The **General**, **Branding**, **Notifications**, **Webhooks** and **Alerts** sections.                 | Admin       |
 | **View status page** | The public status page, in a new tab.                                                                   | Viewer      |
 
 An editor and an admin also see each item for a viewer.
@@ -67,6 +68,8 @@ The permission names in this table are the same names that agents use. See [Agen
 | -------------------------------------------------------------- | ---------------------------------------- | ------ | ------ | ----- |
 | Open **Overview**, **Incidents**, **Services** and **Regions** | `status.read`                            | Yes    | Yes    | Yes   |
 | Read notification drafts                                       | `drafts.read`                            | Yes    | Yes    | Yes   |
+| Open **Alerts** and read alerts                                | `alerts.read`                            | Yes    | Yes    | Yes   |
+| Resolve alerts and create a draft from an alert                | `alerts.manage`                          | No     | Yes    | Yes   |
 | Declare incidents, schedule maintenance and post updates       | `incidents.publish`                      | No     | Yes    | Yes   |
 | Notify subscribers when you post                               | `notifications.send`                     | No     | Yes    | Yes   |
 | Read the notification log of an incident                       | `notifications.send`                     | No     | Yes    | Yes   |
@@ -78,6 +81,8 @@ The permission names in this table are the same names that agents use. See [Agen
 | Delete services and regions                                    | `services.delete`                        | No     | Yes    | Yes   |
 | Invite members, change roles and remove members                | `members.read`, `members.manage`         | No     | No     | Yes   |
 | Add and remove subscribers                                     | `subscribers.read`, `subscribers.manage` | No     | No     | Yes   |
+| Add and change alert sources                                   | `alerts.sources.read`, `alerts.sources.manage` | No | No   | Yes   |
+| Add and change inbound email providers                         | `alerts.integrations`                    | No     | No     | Yes   |
 | Change the **General** settings                                | `settings.general.read`, `settings.general.write` | No | No | Yes |
 | Change the **Branding** settings                               | `settings.branding.read`, `settings.branding.write` | No | No | Yes |
 | Turn notification channels on and off                          | `channels.read`, `channels.write`        | No     | No     | Yes   |
@@ -90,10 +95,12 @@ On the **Agents** page, a viewer or an editor sees only the agents that the memb
 
 ## Permissions for people only
 
-Two permissions are for people only. An admin cannot give them to an agent.
+These permissions are for people only. An admin cannot give them to an agent.
 
 - `drafts.review`: Only an editor or an admin can save, approve or discard a notification draft. Thus, a person always examines a draft before the status page shows it and subscribers get it.
 - `channels.providers`: Only an admin can add, change, move or remove a notification provider. An agent cannot change the provider credentials.
+- `webhooks.secrets`: Only an admin can read or rotate the signing secret of a webhook endpoint.
+- `alerts.integrations`: Only an admin can add an inbound email provider or change its URL and secrets.
 
 ## Messages at the top of a page
 

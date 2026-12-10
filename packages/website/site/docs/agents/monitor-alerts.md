@@ -7,6 +7,8 @@ order: 5
 
 Incident Command does not check your services. It shows the status that a person or an agent gives it. To show an outage when your monitor finds one, connect the monitor to the MCP server. This page shows a shell script that an uptime monitor, an alert manager or a CI job can run.
 
+If your monitor can only send email, use an alert source. See [Alerts from email](/docs/guide/alerts/).
+
 The script uses only `curl` 7.76 or later and `jq`. Each call is one HTTP `POST` to `/api/mcp`. The server is stateless, so the script does not open a session first.
 
 ## Select what the monitor can do

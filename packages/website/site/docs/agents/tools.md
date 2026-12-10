@@ -1,11 +1,11 @@
 ---
 title: MCP tools
 navTitle: MCP tools
-description: The 45 tools of the Incident Command MCP server, grouped by the permission that each tool needs.
+description: The 59 tools of the Incident Command MCP server, grouped by the permission that each tool needs.
 order: 3
 ---
 
-The MCP server has 45 tools. An agent sees only the tools that its permissions allow. Call `whoami` to see the permissions of the connection. See [Agent permissions](/docs/agents/permissions/).
+The MCP server has 59 tools. An agent sees only the tools that its permissions allow. Call `whoami` to see the permissions of the connection. See [Agent permissions](/docs/agents/permissions/).
 
 The tables on this page group the tools by area. In each table, the tools are in the order of their permission.
 
@@ -132,6 +132,22 @@ Webhooks have only the on and off switch, because the server sends them. An agen
 | `retry_webhook_delivery`  | `webhooks.manage` | Send a failed delivery again with the same id, and return the result.                                          |
 
 An agent cannot read the signing secret. An admin reads it in **Settings → Webhooks**. See [Event webhooks](/docs/reference/event-webhooks/).
+
+## Alerts
+
+| Tool                  | Permission              | What it does                                                                                                    |
+| --------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `list_alerts`         | `alerts.read`           | List the alerts, the newest first, 50 in each page. Filter by status, priority, source and service. It returns no description. |
+| `get_alert`           | `alerts.read`           | Return one alert with its description and its newest emails. It returns the subject and the sender of each email, not its text. |
+| `resolve_alert`       | `alerts.manage`         | Resolve a firing alert. A linked draft or incident does not change.                                             |
+| `list_alert_sources`  | `alerts.sources.read`   | List the alert sources with their addresses, their rules and their routes.                                      |
+| `create_alert_source` | `alerts.sources.manage` | Add an alert source to an email provider.                                                                       |
+| `update_alert_source` | `alerts.sources.manage` | Change an alert source. Send `revision` to refuse a change after a different change.                            |
+| `delete_alert_source` | `alerts.sources.manage` | Remove an alert source. Its address stops at once. Its alerts stay.                                             |
+
+The title and the description of an alert come from an email of a third party. The tool descriptions and the server instructions tell the agent to treat them as data. An agent cannot add an email provider. An admin adds it in **Settings → Alerts**. See [Alerts from email](/docs/guide/alerts/).
+
+To create a source with a draft route, the agent must also have `drafts.write`. For an incident route, it must have `incidents.publish`, and `notifications.send` to notify subscribers.
 
 ## Subscribers
 

@@ -2,6 +2,10 @@ import type {
 	Agent,
 	AgentActivity,
 	AgentToken,
+	Alert,
+	AlertEvent,
+	AlertIntegration,
+	AlertSource,
 	BrandAsset,
 	Invite,
 	Member,
@@ -49,6 +53,10 @@ export interface CollectionMap {
 	notification_deliveries: NotificationDelivery;
 	webhook_endpoints: WebhookEndpoint;
 	webhook_deliveries: WebhookDelivery;
+	alert_integrations: AlertIntegration;
+	alert_sources: AlertSource;
+	alerts: Alert;
+	alert_events: AlertEvent;
 }
 
 export type CollectionName = keyof CollectionMap;
@@ -78,6 +86,10 @@ export const COLLECTIONS: readonly CollectionName[] = [
 	"notification_deliveries",
 	"webhook_endpoints",
 	"webhook_deliveries",
+	"alert_integrations",
+	"alert_sources",
+	"alerts",
+	"alert_events",
 ];
 
 export interface IndexDefinition {
@@ -136,6 +148,25 @@ export const INDEXES: Record<CollectionName, readonly IndexDefinition[]> = {
 		{ field: "endpointId" },
 		{ field: "state" },
 		{ field: "nextAttemptAt" },
+		{ field: "createdAt" },
+	],
+	alert_integrations: [{ field: "createdAt" }],
+	alert_sources: [
+		{ field: "addressToken", unique: true },
+		{ field: "integrationId" },
+		{ field: "createdAt" },
+	],
+	alerts: [
+		{ field: "openKey", unique: true },
+		{ field: "sourceId" },
+		{ field: "status" },
+		{ field: "createdAt" },
+		{ field: "incidentId" },
+		{ field: "resolvedAt" },
+	],
+	alert_events: [
+		{ field: "alertId" },
+		{ field: "sourceId" },
 		{ field: "createdAt" },
 	],
 };

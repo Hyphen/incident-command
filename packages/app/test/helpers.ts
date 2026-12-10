@@ -1,3 +1,7 @@
+import type {
+	InboundHttpRequest,
+	InboundHttpResponse,
+} from "@/lib/alerts/http";
 import { type Config, loadConfig } from "@/lib/config";
 import { permissionsForRole } from "@/lib/domain/permissions";
 import type {
@@ -121,6 +125,22 @@ export class FakeWebhookSender {
 	};
 }
 
+/** Records the requests to the provider hosts and returns programmed responses. */
+export class FakeInboundHttp {
+	requests: InboundHttpRequest[] = [];
+	/** Responses by URL. A function can throw to simulate a network failure. */
+	routes = new Map<string, InboundHttpResponse | (() => InboundHttpResponse)>();
+
+	fetch = async (request: InboundHttpRequest): Promise<InboundHttpResponse> => {
+		this.requests.push(request);
+		const route = this.routes.get(request.url);
+		if (route === undefined) {
+			return { status: 404, body: "" };
+		}
+		return typeof route === "function" ? route() : route;
+	};
+}
+
 export class Clock {
 	current: Date;
 	constructor(iso = "2026-11-02T12:00:00.000Z") {
@@ -174,6 +194,7 @@ export interface TestContext extends ServiceContext {
 	clock: Clock;
 	notifier: FakeNotifier;
 	sender: FakeWebhookSender;
+	http: FakeInboundHttp;
 	store: DocumentStore;
 }
 
@@ -192,10 +213,12 @@ export function createTestContext(
 		...options.config,
 	};
 	const sender = new FakeWebhookSender();
+	const http = new FakeInboundHttp();
 	const ctx: ServiceContext = {
 		store,
 		notifier,
 		webhookSender: sender.send,
+		inboundHttp: http.fetch,
 		config,
 		now: clock.now,
 	};
@@ -205,6 +228,15 @@ export function createTestContext(
 		clock,
 		notifier,
 		sender,
+		http,
 		store,
 	};
+}
+
+/** Returns the value, or fails the test when the value is absent. */
+export function defined<T>(value: T | null | undefined): T {
+	if (value === null || value === undefined) {
+		throw new Error("Expected a value");
+	}
+	return value;
 }

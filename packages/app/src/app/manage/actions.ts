@@ -17,23 +17,30 @@ import {
 	twoFactorPath,
 } from "@/lib/auth";
 import { createId } from "@/lib/crypto";
-import type { MoveDirection } from "@/lib/domain/schemas";
+import type {
+	AlertRulesInput,
+	CreateAlertIntegrationInput,
+	MoveDirection,
+} from "@/lib/domain/schemas";
 import {
 	TWO_FACTOR_ALREADY_ON,
 	TWO_FACTOR_SECRET_UNREADABLE,
 } from "@/lib/domain/totp";
-import type {
-	Actor,
-	DeliveryStrategy,
-	EventStatus,
-	IncidentImpact,
-	IncidentKind,
-	NotificationChannel,
-	ProviderType,
-	QueueProviderId,
-	Role,
-	ServiceStatus,
-	WebhookEventType,
+import {
+	type Actor,
+	ALERT_PRIORITIES,
+	type AlertPriority,
+	type AlertRoute,
+	type DeliveryStrategy,
+	type EventStatus,
+	type IncidentImpact,
+	type IncidentKind,
+	type NotificationChannel,
+	type ProviderType,
+	type QueueProviderId,
+	type Role,
+	type ServiceStatus,
+	type WebhookEventType,
 } from "@/lib/domain/types";
 import { isAppError } from "@/lib/errors";
 import type { FlashCode } from "@/lib/flash";
@@ -974,6 +981,245 @@ export async function retryWebhookDeliveryAction(
 				: "webhook_retry_failed",
 		),
 	);
+}
+
+// ---- alerts -----------------------------------------------------------------------
+
+const ALERT_SETTINGS_PATH = "/manage/settings/alerts";
+
+function alertPath(id: string): string {
+	return `/manage/alerts/${encodeURIComponent(id)}`;
+}
+
+function alertSourcePath(id: string): string {
+	return `${ALERT_SETTINGS_PATH}/sources/${encodeURIComponent(id)}`;
+}
+
+function alertIntegrationPath(id: string): string {
+	return `${ALERT_SETTINGS_PATH}/integrations/${encodeURIComponent(id)}`;
+}
+
+/** The values of a text area, one on each line. */
+function lines(form: FormData, key: string): string[] {
+	return text(form, key)
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line !== "");
+}
+
+/** The rules of an alert source. The schema of the service checks them. */
+function alertRules(form: FormData): AlertRulesInput {
+	const mode = text(form, "dedupMode");
+	const dedup = (
+		mode === "extract"
+			? {
+					mode,
+					field: text(form, "dedupField"),
+					after: text(form, "dedupAfter"),
+					...(text(form, "dedupUntil").trim()
+						? { until: text(form, "dedupUntil") }
+						: {}),
+				}
+			: { mode }
+	) as AlertRulesInput["dedup"];
+	const resolveValues = lines(form, "resolveValues");
+	const priorityField = text(form, "priorityField") as "subject" | "text";
+	return {
+		dedup,
+		strip: lines(form, "strip"),
+		...(resolveValues.length > 0
+			? {
+					resolve: {
+						field: text(form, "resolveField") as "subject" | "text",
+						match: text(form, "resolveMatch") as "contains" | "starts_with",
+						values: resolveValues,
+					},
+				}
+			: {}),
+		priority: ALERT_PRIORITIES.flatMap((priority) => {
+			const contains = text(form, `priority_${priority}`)
+				.split(",")
+				.map((word) => word.trim())
+				.filter((word) => word !== "");
+			return contains.length > 0
+				? [{ priority, field: priorityField, contains }]
+				: [];
+		}),
+	};
+}
+
+function alertSourceFields(form: FormData) {
+	return {
+		name: text(form, "name"),
+		defaultPriority: text(form, "defaultPriority") as AlertPriority,
+		route: text(form, "route") as AlertRoute,
+		regionIds: list(form, "regionIds"),
+		notifySubscribers: checkbox(form, "notifySubscribers"),
+		rules: alertRules(form),
+	};
+}
+
+export async function resolveAlertAction(form: FormData): Promise<void> {
+	const { actor, services } = await requireMemberForAction("editor");
+	const id = text(form, "id");
+	await attempt(alertPath(id), () => services.alerts.resolve(actor, id));
+	revalidatePath(alertPath(id));
+	redirect(flash(alertPath(id), "alert_resolved"));
+}
+
+export async function createAlertDraftAction(form: FormData): Promise<void> {
+	const { actor, services } = await requireMemberForAction("editor");
+	const id = text(form, "id");
+	await attempt(alertPath(id), () => services.alerts.createDraft(actor, id));
+	revalidatePath(alertPath(id));
+	redirect(flash(alertPath(id), "alert_draft_created"));
+}
+
+export async function createAlertSourceAction(form: FormData): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	const source = await attempt(ALERT_SETTINGS_PATH, () =>
+		services.alertSources.create(actor, {
+			...alertSourceFields(form),
+			integrationId: text(form, "integrationId"),
+			serviceId: text(form, "serviceId"),
+			publicTitle: text(form, "publicTitle"),
+			publicMessage: text(form, "publicMessage"),
+		}),
+	);
+	revalidatePath(ALERT_SETTINGS_PATH);
+	redirect(flash(alertSourcePath(source.id), "alert_source_saved"));
+}
+
+export async function updateAlertSourceAction(form: FormData): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	const id = text(form, "id");
+	const path = alertSourcePath(id);
+	await attempt(path, () =>
+		services.alertSources.update(actor, id, {
+			...alertSourceFields(form),
+			enabled: checkbox(form, "enabled"),
+			serviceId: text(form, "serviceId"),
+			publicTitle: text(form, "publicTitle"),
+			publicMessage: text(form, "publicMessage"),
+			revision: integer(form, "revision") ?? -1,
+		}),
+	);
+	revalidatePath(path);
+	redirect(flash(path, "alert_source_saved"));
+}
+
+export async function regenerateAlertAddressAction(
+	form: FormData,
+): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	const id = text(form, "id");
+	const path = alertSourcePath(id);
+	await attempt(path, () => services.alertSources.regenerateAddress(actor, id));
+	revalidatePath(path);
+	redirect(flash(path, "alert_address_regenerated"));
+}
+
+export async function deleteAlertSourceAction(form: FormData): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	await attempt(ALERT_SETTINGS_PATH, () =>
+		services.alertSources.remove(actor, text(form, "id")),
+	);
+	revalidatePath(ALERT_SETTINGS_PATH);
+	redirect(flash(ALERT_SETTINGS_PATH, "alert_source_deleted"));
+}
+
+/** The route URL of an integration. The page shows it one time. */
+async function inboundUrl(
+	services: App["services"],
+	id: string,
+	urlKey: string,
+): Promise<string> {
+	const { siteUrl } = await services.settings.get();
+	return `${await publicOrigin(siteUrl)}/api/inbound/email/${id}/${urlKey}`;
+}
+
+export interface AlertIntegrationState {
+	id?: string;
+	url?: string;
+	error?: string;
+}
+
+/** Used with `useActionState`, so the page shows the route URL and does not keep it. */
+export async function createAlertIntegrationAction(
+	_previous: AlertIntegrationState,
+	form: FormData,
+): Promise<AlertIntegrationState> {
+	const { actor, services } = await requireMemberForAction("admin");
+	return formState(async () => {
+		const { integration, urlKey } = await services.alertIntegrations.create(
+			actor,
+			{
+				provider: text(form, "provider"),
+				name: text(form, "name"),
+				domain: text(form, "domain"),
+				publicKey: text(form, "publicKey"),
+				topicArn: text(form, "topicArn"),
+				apiKey: text(form, "apiKey"),
+				signingSecret: text(form, "signingSecret"),
+			} as CreateAlertIntegrationInput,
+		);
+		revalidatePath(ALERT_SETTINGS_PATH);
+		return {
+			id: integration.id,
+			url: await inboundUrl(services, integration.id, urlKey),
+		};
+	});
+}
+
+export async function updateAlertIntegrationAction(
+	form: FormData,
+): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	const id = text(form, "id");
+	const path = alertIntegrationPath(id);
+	await attempt(path, () =>
+		services.alertIntegrations.update(actor, id, {
+			name: text(form, "name"),
+			domain: text(form, "domain"),
+			enabled: checkbox(form, "enabled"),
+			publicKey: optionalText(form, "publicKey"),
+			topicArn: optionalText(form, "topicArn"),
+			apiKey: optionalText(form, "apiKey"),
+			signingSecret: optionalText(form, "signingSecret"),
+			revision: integer(form, "revision") ?? -1,
+		}),
+	);
+	revalidatePath(path);
+	redirect(flash(path, "alert_integration_saved"));
+}
+
+/** Replaces the route key. Used with `useActionState`. */
+export async function regenerateAlertUrlAction(
+	_previous: AlertIntegrationState,
+	form: FormData,
+): Promise<AlertIntegrationState> {
+	const { actor, services } = await requireMemberForAction("admin");
+	return formState(async () => {
+		const id = text(form, "id");
+		const { urlKey } = await services.alertIntegrations.regenerateUrlKey(
+			actor,
+			id,
+		);
+		revalidatePath(alertIntegrationPath(id));
+		return { id, url: await inboundUrl(services, id, urlKey) };
+	});
+}
+
+export async function deleteAlertIntegrationAction(
+	form: FormData,
+): Promise<void> {
+	const { actor, services } = await requireMemberForAction("admin");
+	const id = text(form, "id");
+	await attempt(alertIntegrationPath(id), () =>
+		services.alertIntegrations.remove(actor, id),
+	);
+	revalidatePath(ALERT_SETTINGS_PATH);
+	redirect(flash(ALERT_SETTINGS_PATH, "alert_integration_deleted"));
 }
 
 // ---- connected agents -------------------------------------------------------------

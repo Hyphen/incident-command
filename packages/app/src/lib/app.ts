@@ -1,3 +1,4 @@
+import { createInboundHttp, type InboundHttp } from "./alerts/http";
 import { type Config, loadConfig } from "./config";
 import { createNotifier, type Notifier } from "./notifications/notifier";
 import type { WebhookSender } from "./notifications/webhook-request";
@@ -19,6 +20,7 @@ export interface CreateAppOptions {
 	store?: CachedStore;
 	notifier?: Notifier;
 	webhookSender?: WebhookSender;
+	inboundHttp?: InboundHttp;
 	now?: () => Date;
 }
 
@@ -44,6 +46,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<App> {
 		store,
 		notifier,
 		webhookSender: options.webhookSender ?? loadWebhookSender,
+		inboundHttp: options.inboundHttp ?? createInboundHttp(),
 		config,
 		now,
 	});
