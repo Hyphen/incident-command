@@ -132,7 +132,13 @@ export const sesAdapter: InboundAdapter = async (request, ctx) => {
 			? Buffer.from(content, "base64")
 			: Buffer.from(content, "utf8");
 	const { parseMime } = await import("./mime");
-	const parsed = await parseMime(raw);
+	let parsed: Awaited<ReturnType<typeof parseMime>>;
+	try {
+		parsed = await parseMime(raw);
+	} catch {
+		// A message above the parser limits. A retry fails the same way.
+		return { kind: "rejected", reason: "format" };
+	}
 	const messageId = cleanMessageId(parsed.messageId);
 	const email: InboundEmail = {
 		provider: "ses",

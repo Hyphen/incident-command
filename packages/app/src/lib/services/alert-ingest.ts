@@ -1,5 +1,9 @@
 import type { AdapterResult, InboundAdapter } from "../alerts/inbound-email";
-import type { AlertSource, InboundProvider } from "../domain/types";
+import type {
+	AlertIntegration,
+	AlertSource,
+	InboundProvider,
+} from "../domain/types";
 import { errorMessage } from "../errors";
 import type { AlertIntegrationService } from "./alert-integrations";
 import type { AlertSourceService } from "./alert-sources";
@@ -85,12 +89,23 @@ export class AlertIngestService {
 		urlKey: string,
 		input: IngestInput,
 	): Promise<IngestResult> {
+		let integration: AlertIntegration | undefined;
+		try {
+			integration = await this.integrations.authenticate(integrationId, urlKey);
+		} catch (error) {
+			log(`${integrationId} failed: ${errorMessage(error)}`);
+			return { status: 503, outcome: "error" };
+		}
+		if (!integration) {
+			return { status: 404, outcome: "not_found" };
+		}
+		// Only requests with the route key count against the limit.
 		if (this.active >= MAX_CONCURRENT_INGESTS) {
 			return { status: 503, outcome: "busy" };
 		}
 		this.active++;
 		try {
-			return await this.handle(integrationId, urlKey, input);
+			return await this.handle(integration, input);
 		} catch (error) {
 			const name = (error as Error).name;
 			if (name === "BodyTooLargeError") {
@@ -105,17 +120,9 @@ export class AlertIngestService {
 	}
 
 	private async handle(
-		integrationId: string,
-		urlKey: string,
+		integration: AlertIntegration,
 		input: IngestInput,
 	): Promise<IngestResult> {
-		const integration = await this.integrations.authenticate(
-			integrationId,
-			urlKey,
-		);
-		if (!integration) {
-			return { status: 404, outcome: "not_found" };
-		}
 		if (!integration.enabled) {
 			return { status: 200, outcome: "disabled" };
 		}

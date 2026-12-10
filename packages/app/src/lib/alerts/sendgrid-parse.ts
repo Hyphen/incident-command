@@ -109,7 +109,13 @@ export const sendgridAdapter: InboundAdapter = async (request, ctx) => {
 	const raw = form.get("email");
 	if (typeof raw === "string" && raw !== "") {
 		const { parseMime } = await import("./mime");
-		const parsed = await parseMime(Buffer.from(raw, "utf8"));
+		let parsed: Awaited<ReturnType<typeof parseMime>>;
+		try {
+			parsed = await parseMime(Buffer.from(raw, "utf8"));
+		} catch {
+			// A message above the parser limits. A retry fails the same way.
+			return { kind: "rejected", reason: "format" };
+		}
 		({ from, subject, messageId } = parsed);
 		body = parsed.text;
 		to = parsed.to;

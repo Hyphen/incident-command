@@ -1460,6 +1460,48 @@ describe("alert actions", () => {
 				"error",
 			),
 		).toBe("Somebody else changed the alert source. Reload the page.");
+
+		// The form sends back the priority rules that it cannot show.
+		const kept = [
+			{ priority: "low", field: "subject", contains: ["slow"] },
+			{ priority: "critical", field: "text", contains: ["down"] },
+		];
+		await redirectOf(
+			updateAlertSourceAction(
+				form({
+					id,
+					revision: "2",
+					name: "Grafana 2",
+					defaultPriority: "low",
+					route: "none",
+					dedupMode: "subject",
+					priorityField: "subject",
+					priority_high: "ignored",
+					priorityRules: JSON.stringify(kept),
+				}),
+			),
+		);
+		expect((await services.alertSources.get(actor, id)).rules.priority).toEqual(
+			kept,
+		);
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateAlertSourceAction(
+						form({
+							id,
+							revision: "3",
+							name: "Grafana 2",
+							defaultPriority: "low",
+							route: "none",
+							dedupMode: "subject",
+							priorityRules: "{bad",
+						}),
+					),
+				),
+				"error",
+			),
+		).toBe("Check the form and try again.");
 		expect(
 			flashMessage(
 				await redirectOf(

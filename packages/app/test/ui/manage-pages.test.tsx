@@ -3741,6 +3741,37 @@ describe("alert pages", () => {
 		const plain = render(await page());
 		expect(screen.getByLabelText("Up to")).toHaveValue("");
 		plain.unmount();
+
+		// The form cannot show these rules. It keeps them as they are.
+		for (const priority of [
+			[
+				{ priority: "low", field: "subject", contains: ["slow"] },
+				{ priority: "critical", field: "subject", contains: ["down"] },
+			],
+			[
+				{ priority: "critical", field: "subject", contains: ["down"] },
+				{ priority: "high", field: "text", contains: ["error"] },
+			],
+		] as const) {
+			await services.alertSources.update(SYSTEM_ACTOR, source.id, {
+				rules: {
+					dedup: { mode: "message" },
+					priority: priority.map((rule) => ({
+						...rule,
+						contains: [...rule.contains],
+					})),
+				},
+			});
+			const kept = render(await page());
+			expect(
+				screen.getByText(/priority rules that this form cannot show/),
+			).toBeInTheDocument();
+			const hidden = kept.container.querySelector<HTMLInputElement>(
+				'input[name="priorityRules"]',
+			);
+			expect(JSON.parse(defined(hidden).value)).toEqual(priority);
+			kept.unmount();
+		}
 		await services.alertSources.remove(SYSTEM_ACTOR, source.id);
 		await expectNotFound(page());
 		vi.spyOn(services.alertSources, "get").mockRejectedValueOnce(

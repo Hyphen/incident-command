@@ -1,5 +1,6 @@
 import { createId, sha256 } from "../crypto";
 import {
+	ALERT_DEDUP_KEY_MAX,
 	cleanLine,
 	IMPACT_FOR_PRIORITY,
 	mapEmail,
@@ -20,6 +21,7 @@ import type {
 import {
 	AppError,
 	ConflictError,
+	errorMessage,
 	NotFoundError,
 	StoreUnavailableError,
 	ValidationError,
@@ -34,7 +36,7 @@ import {
 	requirePermission,
 	type ServiceContext,
 } from "./context";
-import type { DraftService } from "./drafts";
+import { type DraftService, requestDraftId } from "./drafts";
 import type { IncidentService } from "./incidents";
 import type { WebhookService } from "./webhooks";
 
@@ -84,6 +86,11 @@ type RouteTarget = { draftId: string } | { incidentId: string };
 /** The key that only one firing alert of a source can hold. */
 export function openKeyFor(sourceId: string, dedupKey: string): string {
 	return `${sourceId}:${sha256(dedupKey)}`;
+}
+
+/** The id of the incident that the route of a source makes for one alert. */
+function incidentIdFor(alertId: string): string {
+	return `inc_${alertId.slice(4)}`;
 }
 
 /** The id of the event of one provider delivery. A retry gets the same id. */
@@ -196,6 +203,7 @@ export class AlertService {
 	 * same delivery returns the stored event and changes nothing.
 	 */
 	async record(source: AlertSource, email: InboundEmail): Promise<AlertEvent> {
+		await this.prune();
 		const now = iso(this.ctx.now());
 		let event = await this.claimEvent(source, email, now);
 		if (event.outcome !== "received") {
@@ -226,19 +234,21 @@ export class AlertService {
 					current,
 				);
 				outcome = alert ? "resolved" : undefined;
+			} else if (current?.lastEventId === event.id) {
+				// An earlier attempt of this delivery wrote the alert and stopped.
+				// When that attempt made the alert, the route and the event run now.
+				alert = current;
+				outcome = current.eventCount === 1 ? "fired" : "deduplicated";
 			} else if (current) {
-				alert =
-					current.lastEventId === event.id
-						? current
-						: await this.write(
-								{
-									...current,
-									eventCount: current.eventCount + 1,
-									lastSeenAt: now,
-									lastEventId: event.id,
-								},
-								current,
-							);
+				alert = await this.write(
+					{
+						...current,
+						eventCount: current.eventCount + 1,
+						lastSeenAt: now,
+						lastEventId: event.id,
+					},
+					current,
+				);
 				outcome = alert ? "deduplicated" : undefined;
 			} else if (
 				(await this.ctx.store.count("alerts", {
@@ -338,7 +348,7 @@ export class AlertService {
 			description: mapping.description,
 			status: "firing",
 			priority: mapping.priority,
-			dedupKey: mapping.dedupKey,
+			dedupKey: mapping.dedupKey.slice(0, ALERT_DEDUP_KEY_MAX),
 			openKey,
 			firstSeenAt: now,
 			lastSeenAt: now,
@@ -439,7 +449,7 @@ export class AlertService {
 	 * must fix, such as a deleted service, stays on the alert as `routingError`.
 	 */
 	private async route(source: AlertSource, alert: Alert): Promise<Alert> {
-		if (source.route === "none") {
+		if (source.route === "none" || alert.draftId || alert.incidentId) {
 			return alert;
 		}
 		try {
@@ -456,7 +466,9 @@ export class AlertService {
 					? { ...current, routing: { ...current.routing, ...target } }
 					: current,
 			);
-			return this.link(alert, target);
+			const linked = await this.link(alert, target);
+			await this.linkWaiting(linked, target);
+			return linked;
 		} catch (error) {
 			if (!isRoutingProblem(error)) {
 				throw error;
@@ -491,12 +503,18 @@ export class AlertService {
 			}
 			const routing = source.routing;
 			if (routing) {
-				const open = await this.openTarget(routing);
+				const open = await this.openTarget(source, routing);
 				if (open) {
 					return open;
 				}
 				const age = this.ctx.now().getTime() - Date.parse(routing.claimedAt);
-				if (!routing.draftId && !routing.incidentId && age < ROUTING_CLAIM_MS) {
+				const waiting =
+					!routing.draftId &&
+					!routing.incidentId &&
+					routing.alertId !== alert.id &&
+					age < ROUTING_CLAIM_MS;
+				if (waiting) {
+					// The alert that holds the claim links this alert to its target.
 					return undefined;
 				}
 			}
@@ -517,17 +535,32 @@ export class AlertService {
 		return undefined;
 	}
 
-	/** The draft or incident of a routing record, while it is open. */
+	/**
+	 * The draft or incident of a routing record, while it is open. A claim
+	 * without a target can have one: the claim holder made it and then
+	 * stopped before it saved the target. Its ids are known from the alert.
+	 */
 	private async openTarget(
+		source: AlertSource,
 		routing: NonNullable<AlertSource["routing"]>,
 	): Promise<RouteTarget | undefined> {
-		let incidentId = routing.incidentId;
-		if (routing.draftId) {
-			const draft = await this.drafts.find(routing.draftId);
+		const claimOnly = !routing.draftId && !routing.incidentId;
+		const draftId = claimOnly
+			? requestDraftId(sourceActor(source), routing.alertId)
+			: routing.draftId;
+		let incidentId = claimOnly
+			? incidentIdFor(routing.alertId)
+			: routing.incidentId;
+		if (draftId) {
+			const draft = await this.drafts.find(draftId);
 			if (draft?.state === "pending") {
 				return { draftId: draft.id };
 			}
-			incidentId = draft?.state === "approved" ? draft.incidentId : undefined;
+			if (draft?.state === "approved") {
+				incidentId = draft.incidentId;
+			} else if (!claimOnly) {
+				incidentId = undefined;
+			}
 		}
 		if (!incidentId) {
 			return undefined;
@@ -550,7 +583,7 @@ export class AlertService {
 			});
 			return { draftId: draft.id };
 		}
-		const id = `inc_${alert.id.slice(4)}`;
+		const id = incidentIdFor(alert.id);
 		try {
 			await this.incidents.create(
 				actor,
@@ -579,6 +612,46 @@ export class AlertService {
 		return this.change(alert.id, (current) => ({ ...current, ...target }));
 	}
 
+	/**
+	 * Links the alerts that waited for the claim of `alert` to its new target.
+	 * An alert that read the claim before the target was saved was inserted
+	 * before this read, so this read finds it.
+	 */
+	private async linkWaiting(alert: Alert, target: RouteTarget): Promise<void> {
+		const since = Date.parse(alert.createdAt) - ROUTING_CLAIM_MS;
+		try {
+			const firing = await this.ctx.store.find(
+				"alerts",
+				{
+					where: [
+						{ field: "sourceId", op: "eq", value: alert.sourceId },
+						{ field: "status", op: "eq", value: "firing" },
+					],
+				},
+				{ consistent: true },
+			);
+			for (const other of firing) {
+				const waiting =
+					other.id !== alert.id &&
+					!other.draftId &&
+					!other.incidentId &&
+					!other.routingError &&
+					Date.parse(other.createdAt) >= since;
+				if (waiting) {
+					await this.change(other.id, (current) =>
+						current.draftId || current.incidentId
+							? current
+							: { ...current, ...target },
+					);
+				}
+			}
+		} catch (error) {
+			console.error(
+				`[alerts] failed to link the alerts that waited for ${alert.id}: ${errorMessage(error)}`,
+			);
+		}
+	}
+
 	private async emit(
 		type: "alert.fired_v1" | "alert.resolved_v1",
 		alert: Alert,
@@ -594,23 +667,30 @@ export class AlertService {
 			return;
 		}
 		this.lastPrune = now;
-		await this.ctx.store.deleteMany("alert_events", {
-			where: [
-				{
-					field: "createdAt",
-					op: "lt",
-					value: iso(new Date(now - ALERT_EVENT_RETENTION_MS)),
-				},
-			],
-		});
-		await this.ctx.store.deleteMany("alerts", {
-			where: [
-				{
-					field: "resolvedAt",
-					op: "lt",
-					value: iso(new Date(now - ALERT_RETENTION_MS)),
-				},
-			],
-		});
+		try {
+			await this.ctx.store.deleteMany("alert_events", {
+				where: [
+					{
+						field: "createdAt",
+						op: "lt",
+						value: iso(new Date(now - ALERT_EVENT_RETENTION_MS)),
+					},
+				],
+			});
+			await this.ctx.store.deleteMany("alerts", {
+				where: [
+					{
+						field: "resolvedAt",
+						op: "lt",
+						value: iso(new Date(now - ALERT_RETENTION_MS)),
+					},
+				],
+			});
+		} catch (error) {
+			// The next prune, one hour later, tries again.
+			console.error(
+				`[alerts] failed to remove old alerts: ${errorMessage(error)}`,
+			);
+		}
 	}
 }

@@ -6,6 +6,7 @@ import {
 	sendgridAdapter,
 } from "@/lib/alerts/sendgrid-parse";
 import { adapterContext } from "./adapter-context";
+import { nestedMime } from "./nested-mime";
 import { sendgridForm, sendgridKeys } from "./support";
 
 const NOW = new Date("2026-11-02T12:00:00.000Z");
@@ -99,13 +100,17 @@ describe("sendgridAdapter", () => {
 		});
 	});
 
-	it("refuses a body that is not a form", async () => {
+	it("refuses a body that is not a form or a message that does not parse", async () => {
 		const { ctx } = adapterContext();
 		expect(
 			await sendgridAdapter(
 				{ headers: new Headers(), body: Buffer.from("x") },
 				ctx,
 			),
+		).toEqual({ kind: "rejected", reason: "format" });
+		// A raw message that the MIME parser refuses is not sent again.
+		expect(
+			await sendgridAdapter(await sendgridForm({ email: nestedMime(40) }), ctx),
 		).toEqual({ kind: "rejected", reason: "format" });
 	});
 

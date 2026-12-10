@@ -1,6 +1,8 @@
 import {
 	createWebhookSecret,
 	signWebhook,
+	verifyWebhook,
+	WEBHOOK_TOLERANCE_SECONDS,
 	webhookHeaders,
 } from "@/lib/notifications/standard-webhooks";
 
@@ -31,5 +33,42 @@ describe("Standard Webhooks signing", () => {
 			"webhook-timestamp": String(TIMESTAMP),
 			"webhook-signature": `${SIGNATURE} ${signWebhook(other, ID, TIMESTAMP, BODY)}`,
 		});
+	});
+});
+
+describe("Standard Webhooks verification", () => {
+	const at = (seconds: number) => new Date(seconds * 1000);
+	const verify = (
+		header: string,
+		secrets: string[] = [SECRET],
+		timestamp = String(TIMESTAMP),
+		now = at(TIMESTAMP),
+	) => verifyWebhook(secrets, ID, timestamp, BODY, header, now);
+
+	it("accepts the signature of the published example among other entries", () => {
+		expect(verify(SIGNATURE)).toBe("ok");
+		expect(verify(`v1a,abc v1,bad ${SIGNATURE}`)).toBe("ok");
+		// The second secret of a rotation also verifies.
+		expect(verify(SIGNATURE, [createWebhookSecret(), SECRET])).toBe("ok");
+	});
+
+	it("refuses a signature that no secret makes", () => {
+		expect(verify(SIGNATURE, [createWebhookSecret()])).toBe("signature");
+		expect(verify(SIGNATURE.slice(3))).toBe("signature");
+		expect(verify("")).toBe("signature");
+	});
+
+	it("refuses a timestamp outside the tolerance or in a different format", () => {
+		const limit = TIMESTAMP + WEBHOOK_TOLERANCE_SECONDS;
+		expect(verify(SIGNATURE, [SECRET], String(TIMESTAMP), at(limit))).toBe(
+			"ok",
+		);
+		expect(verify(SIGNATURE, [SECRET], String(TIMESTAMP), at(limit + 1))).toBe(
+			"timestamp",
+		);
+		expect(
+			verify(SIGNATURE, [SECRET], String(TIMESTAMP), at(TIMESTAMP - 301)),
+		).toBe("timestamp");
+		expect(verify(SIGNATURE, [SECRET], `${TIMESTAMP}.0`)).toBe("timestamp");
 	});
 });

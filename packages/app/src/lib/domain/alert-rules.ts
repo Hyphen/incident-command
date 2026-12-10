@@ -31,6 +31,7 @@ export interface AlertMapping {
 	description: string;
 	status: AlertStatus;
 	priority: AlertPriority;
+	/** The full key. The open key hashes it. The alert keeps the first `ALERT_DEDUP_KEY_MAX` characters. */
 	dedupKey: string;
 }
 
@@ -42,8 +43,15 @@ export function cleanLine(value: string, max: number): string {
 	return value.replace(CONTROL, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-function field(email: InboundEmail, name: "subject" | "text"): string {
-	return email[name].toLowerCase();
+type RuleField = "subject" | "text";
+
+/** The subject and the body in lower case. Each one is made one time, when a rule needs it. */
+function lowerFields(email: InboundEmail): (name: RuleField) => string {
+	const cache: Partial<Record<RuleField, string>> = {};
+	return (name) => {
+		cache[name] ??= email[name].toLowerCase();
+		return cache[name];
+	};
 }
 
 function matches(
@@ -82,11 +90,12 @@ function extract(
 	after: string,
 	until: string | undefined,
 ): string {
-	const start = value.indexOf(after.toLowerCase());
+	const marker = after.toLowerCase();
+	const start = value.indexOf(marker);
 	if (start < 0) {
 		return "";
 	}
-	let rest = value.slice(start + after.length);
+	let rest = value.slice(start + marker.length);
 	const lineEnd = rest.indexOf("\n");
 	if (lineEnd >= 0) {
 		rest = rest.slice(0, lineEnd);
@@ -100,7 +109,11 @@ function extract(
 	return rest.trim();
 }
 
-function dedupKey(rules: AlertRules, email: InboundEmail): string {
+function dedupKey(
+	rules: AlertRules,
+	email: InboundEmail,
+	field: (name: RuleField) => string,
+): string {
 	const dedup = rules.dedup;
 	let key: string;
 	switch (dedup.mode) {
@@ -119,10 +132,10 @@ function dedupKey(rules: AlertRules, email: InboundEmail): string {
 			key = "source";
 			break;
 		case "extract":
-			key = extract(field(email, dedup.field), dedup.after, dedup.until);
+			key = extract(field(dedup.field), dedup.after, dedup.until);
 			break;
 	}
-	return (key || `message:${email.deliveryKey}`).slice(0, ALERT_DEDUP_KEY_MAX);
+	return key || `message:${email.deliveryKey}`;
 }
 
 /** Applies the rules of a source to one email. */
@@ -131,17 +144,18 @@ export function mapEmail(
 	email: InboundEmail,
 ): AlertMapping {
 	const { rules } = source;
+	const field = lowerFields(email);
 	const resolve = rules.resolve;
 	let resolved = false;
 	if (resolve) {
-		const value = field(email, resolve.field);
+		const value = field(resolve.field);
 		resolved = resolve.values.some((text) =>
 			matches(value, resolve.match, text),
 		);
 	}
 	const rule = rules.priority.find((candidate) =>
 		candidate.contains.some((value) =>
-			field(email, candidate.field).includes(value.toLowerCase()),
+			field(candidate.field).includes(value.toLowerCase()),
 		),
 	);
 	return {
@@ -149,6 +163,6 @@ export function mapEmail(
 		description: email.text.trim().slice(0, ALERT_DESCRIPTION_MAX),
 		status: resolved ? "resolved" : "firing",
 		priority: rule?.priority ?? source.defaultPriority,
-		dedupKey: dedupKey(rules, email),
+		dedupKey: dedupKey(rules, email, field),
 	};
 }

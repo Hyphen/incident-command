@@ -7,6 +7,7 @@ import {
 } from "@/lib/alerts/sns-signature";
 import { FakeInboundHttp } from "../helpers";
 import { adapterContext } from "./adapter-context";
+import { nestedMime } from "./nested-mime";
 import { signedSnsMessage as signed, snsCertificate } from "./sns-fixture";
 import { TOPIC_ARN } from "./support";
 
@@ -222,6 +223,14 @@ describe("sesAdapter", () => {
 			kind: "rejected",
 			reason: "format",
 		});
+		// A message that the MIME parser refuses is not sent again.
+		expect(
+			await result(
+				notification({
+					content: Buffer.from(nestedMime(40)).toString("base64"),
+				}),
+			),
+		).toEqual({ kind: "rejected", reason: "format" });
 		expect(await result(notification({ notificationType: "Bounce" }))).toEqual({
 			kind: "handled",
 			note: "not_an_email",
@@ -256,6 +265,8 @@ describe("sesAdapter", () => {
 			"https://sns.eu-west-1.amazonaws.com/cert.pem",
 			"https://example.com/cert.pem",
 			"https://sns.us-east-1.amazonaws.com/cert.txt",
+			"https://sns.us-east-1.amazonaws.com/cert.pem?file=other.pem",
+			"https://sns.us-east-1.amazonaws.com/cert.pem#part",
 		]) {
 			expect(
 				await send(

@@ -120,10 +120,14 @@ export async function verifySnsMessage(
 	now: Date,
 ): Promise<"ok" | "certificate" | "signature" | "timestamp"> {
 	const host = snsHost(message.SigningCertURL);
+	// A query or a fragment is refused, so each certificate has one cache key.
+	const url = host ? new URL(message.SigningCertURL) : undefined;
 	if (
 		!host ||
 		host.region !== topicRegion(message.TopicArn) ||
-		!new URL(message.SigningCertURL).pathname.endsWith(".pem")
+		!url?.pathname.endsWith(".pem") ||
+		url.search !== "" ||
+		url.hash !== ""
 	) {
 		return "certificate";
 	}

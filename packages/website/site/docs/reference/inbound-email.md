@@ -26,7 +26,7 @@ POST https://<your server>/api/inbound/email/<provider id>/<secret key>
 ```
 
 - The portal shows the URL one time, when you add the provider or select **Make a new URL**.
-- The server keeps only a hash of the secret key. A request with a wrong key gets `404`.
+- The server keeps only a hash of the secret key. A request with a wrong key gets `404`. The limit of requests at the same time does not count it.
 - Treat the URL as a secret. With the signature check, a request needs the URL and a valid signature.
 
 ## SendGrid Inbound Parse
@@ -87,6 +87,8 @@ The server answers with JSON, for example `{"outcome":"fired"}`. The status code
 | `413` | `too_large` | The request is larger than the limit of the provider. |
 | `503` | `busy`, `credentials`, `content_fetch`, `certificate`, `error` | A temporary problem. The provider sends the email again. |
 
+A message that the server cannot parse gets `403` with `format`, for example a message with too many nested MIME parts. The provider does not send it again.
+
 A retry of the same email does not make a second alert. The server uses the Message-ID, the Resend email id or the SES message id.
 
 ## Limits
@@ -96,7 +98,7 @@ A retry of the same email does not make a second alert. The server uses the Mess
 | Request body, SendGrid | 10 MiB |
 | Request body, Resend | 256 KiB |
 | Request body, Amazon SES | 1 MiB |
-| Requests at the same time | 4 in each server process. More requests get `503`. |
+| Requests at the same time | 4 in each server process. More requests with the correct URL get `503`. |
 | Recipients of one email | 20 |
 
 The server does not keep attachments. The alert page shows the number of attachments that it dropped.

@@ -101,6 +101,8 @@ The route of a source decides what a new alert does.
 
 A source has one open draft or incident at a time. A new alert of the source links to the open draft or incident. When the draft is discarded, or the incident is resolved, the next alert makes a new one.
 
+An alert can arrive while a different alert makes the draft or the incident. The new alert waits, and the first alert links it when the draft or the incident is ready. If the first alert stops, a later alert uses the draft or the incident that the first alert made. If the first alert made nothing, the next alert after 2 minutes makes a new one.
+
 The priority of the alert gives the impact of the draft or the incident:
 
 | Priority | Impact |

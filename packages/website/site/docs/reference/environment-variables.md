@@ -63,7 +63,7 @@ Read [Health, cache and scale](/docs/operate/scaling/).
 
 | Name                      | Default | Description                                                                                                                                                                               |
 | ------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENCRYPTION_KEY`          | Not set | Encrypts provider credentials and authenticator secrets in the database. Use at least 32 characters, for example from `openssl rand -base64 32`. The portal needs it to save credentials. |
+| `ENCRYPTION_KEY`          | Not set | Encrypts provider credentials, the Resend secrets of inbound email and authenticator secrets in the database. Use at least 32 characters, for example from `openssl rand -base64 32`. The portal needs it to save credentials. |
 | `ENCRYPTION_KEY_PREVIOUS` | Not set | Old keys, separated by commas. They decrypt the stored values that the old keys encrypted.                                                                                                |
 | `EMAIL_FROM`              | Not set | The default sender of the email channel.                                                                                                                                                  |
 | `WEBHOOK_SECRET`          | Not set | Signs each webhook with HMAC-SHA256. When it is not set, the server sends webhooks without a signature.                                                                                   |

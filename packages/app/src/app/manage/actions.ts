@@ -1024,6 +1024,16 @@ function alertRules(form: FormData): AlertRulesInput {
 	) as AlertRulesInput["dedup"];
 	const resolveValues = lines(form, "resolveValues");
 	const priorityField = text(form, "priorityField") as "subject" | "text";
+	// Rules that the form cannot show come back as JSON. The schema checks them.
+	const keptRules = form.get("priorityRules");
+	let kept: unknown;
+	if (typeof keptRules === "string") {
+		try {
+			kept = JSON.parse(keptRules);
+		} catch {
+			kept = keptRules;
+		}
+	}
 	return {
 		dedup,
 		strip: lines(form, "strip"),
@@ -1036,15 +1046,17 @@ function alertRules(form: FormData): AlertRulesInput {
 					},
 				}
 			: {}),
-		priority: ALERT_PRIORITIES.flatMap((priority) => {
-			const contains = text(form, `priority_${priority}`)
-				.split(",")
-				.map((word) => word.trim())
-				.filter((word) => word !== "");
-			return contains.length > 0
-				? [{ priority, field: priorityField, contains }]
-				: [];
-		}),
+		priority:
+			(kept as AlertRulesInput["priority"]) ??
+			ALERT_PRIORITIES.flatMap((priority) => {
+				const contains = text(form, `priority_${priority}`)
+					.split(",")
+					.map((word) => word.trim())
+					.filter((word) => word !== "");
+				return contains.length > 0
+					? [{ priority, field: priorityField, contains }]
+					: [];
+			}),
 	};
 }
 

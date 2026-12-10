@@ -1,5 +1,4 @@
 import {
-	ALERT_DEDUP_KEY_MAX,
 	ALERT_DESCRIPTION_MAX,
 	ALERT_TITLE_MAX,
 	cleanLine,
@@ -138,12 +137,13 @@ describe("mapEmail", () => {
 		expect(map(rules, { text: "disk" }).priority).toBe("high");
 	});
 
-	it("clips the key", () => {
+	it("finds a marker whose lower case form is longer", () => {
+		// "İ" becomes two characters in lower case.
 		const key = map(
-			{ dedup: { mode: "subject" } },
-			{ subject: "k".repeat(300) },
+			{ dedup: { mode: "extract", field: "subject", after: "İD:" } },
+			{ subject: "İD: db-1" },
 		);
-		expect(key.dedupKey).toHaveLength(ALERT_DEDUP_KEY_MAX);
+		expect(key.dedupKey).toBe("db-1");
 	});
 });
 

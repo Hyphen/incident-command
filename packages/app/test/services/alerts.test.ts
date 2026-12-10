@@ -1,3 +1,4 @@
+import { ALERT_DEDUP_KEY_MAX } from "@/lib/domain/alert-rules";
 import type { CreateAlertSourceInput } from "@/lib/domain/schemas";
 import type { AlertSource } from "@/lib/domain/types";
 import {
@@ -110,20 +111,64 @@ describe("AlertService.record", () => {
 		expect(alert.lastEventId).toBe(second.id);
 	});
 
-	it("finishes an email that stopped after the alert write", async () => {
-		const { t, record } = await setup();
-		const first = await record({ deliveryKey: "m:stop@example.com" });
+	it("finishes the route and the event of an email that stopped after the alert write", async () => {
+		const { t, record } = await setup({ route: "draft" });
+		const emit = vi.spyOn(t.services.webhooks, "emit");
+		vi.spyOn(t.services.drafts, "create").mockRejectedValueOnce(
+			new StoreUnavailableError("down"),
+		);
+		await expect(
+			record({ deliveryKey: "m:stop@example.com" }),
+		).rejects.toBeInstanceOf(StoreUnavailableError);
+		expect(emit).not.toHaveBeenCalled();
+		// The provider sends the email again before the claim expires.
+		const again = await record({ deliveryKey: "m:stop@example.com" });
+		expect(again.outcome).toBe("fired");
+		const { alert } = await t.services.alerts.get(
+			VIEWER,
+			again.alertId as string,
+		);
+		expect(alert.eventCount).toBe(1);
+		expect(alert.draftId).toBeDefined();
+		expect(emit).toHaveBeenCalledTimes(1);
+		expect(emit).toHaveBeenCalledWith("alert.fired_v1", expect.any(Function));
+	});
+
+	it("counts a duplicate email one time when it stopped after the alert write", async () => {
+		const { t, record } = await setup({
+			rules: { dedup: { mode: "subject" } },
+		});
+		const emit = vi.spyOn(t.services.webhooks, "emit");
+		await record({ deliveryKey: "m:a@example.com" });
+		const second = await record({ deliveryKey: "m:b@example.com" });
 		await t.store.update("alert_events", {
-			...defined(await t.store.get("alert_events", first.id)),
+			...defined(await t.store.get("alert_events", second.id)),
 			outcome: "received",
 		});
-		const again = await record({ deliveryKey: "m:stop@example.com" });
+		const again = await record({ deliveryKey: "m:b@example.com" });
 		expect(again.outcome).toBe("deduplicated");
 		const { alert } = await t.services.alerts.get(
 			VIEWER,
-			first.alertId as string,
+			again.alertId as string,
 		);
-		expect(alert.eventCount).toBe(1);
+		expect(alert.eventCount).toBe(2);
+		expect(emit).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps two alerts for long keys that start with the same text", async () => {
+		const { t, record } = await setup({
+			rules: { dedup: { mode: "subject" } },
+		});
+		const start = "x".repeat(ALERT_DEDUP_KEY_MAX);
+		const first = await record({ subject: `${start} db-1` });
+		const second = await record({ subject: `${start} db-2` });
+		expect(second.outcome).toBe("fired");
+		expect(second.alertId).not.toBe(first.alertId);
+		const { alert } = await t.services.alerts.get(
+			VIEWER,
+			second.alertId as string,
+		);
+		expect(alert.dedupKey).toBe(start);
 	});
 
 	it("resolves the firing alert of the key and ignores a resolve email without one", async () => {
@@ -389,23 +434,131 @@ describe("AlertService routes", () => {
 		expect((await reload()).routing?.alertId).toBe("alr_other");
 	});
 
-	it("waits for a recent claim of a different alert and takes an old claim", async () => {
+	it("links an alert that waited for the claim to the target of the claim", async () => {
+		const { t, record } = await setup({ route: "draft" });
+		const create = t.services.drafts.create.bind(t.services.drafts);
+		let waiting: Awaited<ReturnType<typeof record>> | undefined;
+		vi.spyOn(t.services.drafts, "create").mockImplementationOnce(
+			async (...args) => {
+				// A second alert arrives while the first alert makes the draft.
+				waiting = await record({ subject: "B" });
+				return create(...args);
+			},
+		);
+		const holder = await record({ subject: "A" });
+		const { alert } = await t.services.alerts.get(
+			ADMIN,
+			holder.alertId as string,
+		);
+		expect(alert.draftId).toBeDefined();
+		expect(
+			(await t.services.alerts.get(ADMIN, defined(waiting).alertId as string))
+				.alert.draftId,
+		).toBe(alert.draftId);
+	});
+
+	it("keeps the link of a waiting alert that changed during the work", async () => {
+		const { t, record } = await setup({ route: "draft" });
+		const create = t.services.drafts.create.bind(t.services.drafts);
+		let waiting: Awaited<ReturnType<typeof record>> | undefined;
+		vi.spyOn(t.services.drafts, "create").mockImplementationOnce(
+			async (...args) => {
+				waiting = await record({ subject: "B" });
+				return create(...args);
+			},
+		);
+		// A person links the waiting alert after the holder reads the alerts.
+		const find = t.store.find.bind(t.store);
+		vi.spyOn(t.store, "find").mockImplementation(async (...args) => {
+			const found = await find(...args);
+			const query = JSON.stringify(args[1]);
+			if (args[0] === "alerts" && query.includes('"status"') && waiting) {
+				const current = defined(
+					await t.store.get("alerts", waiting.alertId as string),
+				);
+				await t.store.update("alerts", {
+					...current,
+					incidentId: "inc_person",
+					version: current.version + 1,
+				});
+				waiting = undefined;
+			}
+			return found;
+		});
+		const holder = await record({ subject: "A" });
+		vi.mocked(t.store.find).mockRestore();
+		const alerts = (await t.services.alerts.list(ADMIN)).alerts;
+		const other = defined(alerts.find((a) => a.id !== holder.alertId));
+		expect(other.incidentId).toBe("inc_person");
+		expect(other.draftId).toBeUndefined();
+	});
+
+	it("keeps the target when the waiting alerts cannot be linked", async () => {
+		const { t, record } = await setup({ route: "draft" });
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const create = t.services.drafts.create.bind(t.services.drafts);
+		vi.spyOn(t.services.drafts, "create").mockImplementationOnce(
+			async (...args) => {
+				const draft = await create(...args);
+				t.control.broken.add("find:alerts");
+				return draft;
+			},
+		);
+		const event = await record();
+		t.control.broken.clear();
+		expect(
+			(await t.services.alerts.get(ADMIN, event.alertId as string)).alert
+				.draftId,
+		).toBeDefined();
+		expect(error).toHaveBeenCalledWith(
+			expect.stringContaining("[alerts] failed to link the alerts that waited"),
+		);
+	});
+
+	it("takes an old claim and uses the target that the claim holder made", async () => {
 		const { t, record, reload } = await setup({ route: "draft" });
-		await t.services.alertSources.mutate((await reload()).id, (current) => ({
-			...current,
-			routing: { alertId: "alr_other", claimedAt: t.now().toISOString() },
-		}));
-		const waiting = await record({ subject: "A" });
-		const alert = (
-			await t.services.alerts.get(ADMIN, waiting.alertId as string)
-		).alert;
-		expect(alert.draftId).toBeUndefined();
+		// The holder makes its draft and stops before it saves the target.
+		vi.spyOn(t.services.alertSources, "mutate").mockRejectedValueOnce(
+			new StoreUnavailableError("down"),
+		);
+		await expect(record({ subject: "A" })).rejects.toBeInstanceOf(
+			StoreUnavailableError,
+		);
+		const [draft] = (await t.services.drafts.list()).filter(
+			(d) => d.state === "pending",
+		);
+		// A recent claim and an old claim both give the draft of the holder.
+		const late = await record({ subject: "B" });
+		expect(
+			(await t.services.alerts.get(ADMIN, late.alertId as string)).alert
+				.draftId,
+		).toBe(defined(draft).id);
 		t.clock.advance(ROUTING_CLAIM_MS);
-		const taken = await record({ subject: "B" });
+		const taken = await record({ subject: "C" });
 		expect(
 			(await t.services.alerts.get(ADMIN, taken.alertId as string)).alert
 				.draftId,
-		).toBeDefined();
+		).toBe(defined(draft).id);
+		expect((await t.services.drafts.list()).length).toBe(1);
+		expect((await reload()).routing?.alertId).not.toBe(taken.alertId);
+	});
+
+	it("takes an old claim and uses the incident that the claim holder made", async () => {
+		const { t, record } = await setup(INCIDENT);
+		vi.spyOn(t.services.alertSources, "mutate").mockRejectedValueOnce(
+			new StoreUnavailableError("down"),
+		);
+		await expect(record({ subject: "A" })).rejects.toBeInstanceOf(
+			StoreUnavailableError,
+		);
+		t.clock.advance(ROUTING_CLAIM_MS);
+		const taken = await record({ subject: "B" });
+		const incidents = await t.services.incidents.list();
+		expect(incidents).toHaveLength(1);
+		expect(
+			(await t.services.alerts.get(ADMIN, taken.alertId as string)).alert
+				.incidentId,
+		).toBe(defined(incidents[0]).id);
 	});
 
 	it("follows the stored source and gives up when the slot stays busy", async () => {
@@ -523,6 +676,22 @@ describe("AlertService for people", () => {
 		const deleteMany = vi.spyOn(t.store, "deleteMany");
 		await t.services.alerts.list(VIEWER);
 		expect(deleteMany).not.toHaveBeenCalled();
+	});
+
+	it("removes old events when an email arrives and logs a failed removal", async () => {
+		const { t, record } = await setup();
+		const old = await record({ subject: "Old" });
+		t.clock.advance(ALERT_EVENT_RETENTION_MS + 1);
+		await record({ subject: "New" });
+		expect(await t.store.get("alert_events", old.id)).toBeUndefined();
+
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.spyOn(t.store, "deleteMany").mockRejectedValueOnce(new Error("down"));
+		t.clock.advance(ALERT_RETENTION_MS);
+		expect((await record({ subject: "Later" })).outcome).toBe("fired");
+		expect(error).toHaveBeenCalledWith(
+			"[alerts] failed to remove old alerts: down",
+		);
 	});
 
 	it("lets an editor resolve a firing alert one time", async () => {

@@ -1381,8 +1381,7 @@ export function createMcpServer(
 		"resolve_alert",
 		{
 			title: "Resolve alert",
-			description:
-				"Resolves a firing alert. A linked draft or incident does not change.",
+			description: `Resolves a firing alert. A linked draft or incident does not change. ${ALERT_TEXT_WARNING}`,
 			inputSchema: { id },
 		},
 		async (args) => services.alerts.resolve(actor, args.id),

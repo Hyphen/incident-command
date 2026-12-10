@@ -25,6 +25,22 @@ const FIELDS = [
 ] as const;
 
 /**
+ * True when the form can show the priority rules: one field for all rules,
+ * and at most one rule for each priority, from critical to low. An agent can
+ * save other rules. Then the form keeps them as they are.
+ */
+export function priorityRulesFit(rules: AlertRules["priority"]): boolean {
+	const field = rules[0]?.field;
+	let last = -1;
+	return rules.every((rule) => {
+		const index = ALERT_PRIORITIES.indexOf(rule.priority);
+		const fits = rule.field === field && index > last;
+		last = index;
+		return fits;
+	});
+}
+
+/**
  * The fields of an alert source: the name, the priority, the service, the
  * route and the rules. The same form adds and changes a source.
  */
@@ -56,6 +72,7 @@ export function AlertSourceFields({
 		priority: [],
 	};
 	const dedup = rules.dedup;
+	const priorityFits = priorityRulesFit(rules.priority);
 	const id = (name: string) => `${idPrefix}-${name}`;
 	const priorityWords = (priority: string) =>
 		rules.priority
@@ -283,39 +300,52 @@ export function AlertSourceFields({
 						/>
 					</Field>
 				</div>
-				<Field
-					label="Look for priority words in"
-					htmlFor={id("priority-field")}
-				>
-					<Select
-						id={id("priority-field")}
-						name="priorityField"
-						defaultValue={rules.priority[0]?.field ?? "subject"}
+				{!priorityFits && (
+					<p className="text-sm text-muted">
+						An agent set priority rules that this form cannot show. The form
+						keeps them.
+						<input
+							type="hidden"
+							name="priorityRules"
+							value={JSON.stringify(rules.priority)}
+						/>
+					</p>
+				)}
+				<fieldset hidden={!priorityFits} className="space-y-4">
+					<Field
+						label="Look for priority words in"
+						htmlFor={id("priority-field")}
 					>
-						{FIELDS.map((field) => (
-							<option key={field.value} value={field.value}>
-								{field.label}
-							</option>
-						))}
-					</Select>
-				</Field>
-				<div className="grid gap-4 sm:grid-cols-2">
-					{ALERT_PRIORITIES.map((priority) => (
-						<Field
-							key={priority}
-							label={`${ALERT_PRIORITY_LABELS[priority]} priority words`}
-							htmlFor={id(`priority-${priority}`)}
-							hint="Separate words with commas."
+						<Select
+							id={id("priority-field")}
+							name="priorityField"
+							defaultValue={rules.priority[0]?.field ?? "subject"}
 						>
-							<input
-								id={id(`priority-${priority}`)}
-								name={`priority_${priority}`}
-								defaultValue={priorityWords(priority)}
-								className={inputClass}
-							/>
-						</Field>
-					))}
-				</div>
+							{FIELDS.map((field) => (
+								<option key={field.value} value={field.value}>
+									{field.label}
+								</option>
+							))}
+						</Select>
+					</Field>
+					<div className="grid gap-4 sm:grid-cols-2">
+						{ALERT_PRIORITIES.map((priority) => (
+							<Field
+								key={priority}
+								label={`${ALERT_PRIORITY_LABELS[priority]} priority words`}
+								htmlFor={id(`priority-${priority}`)}
+								hint="Separate words with commas."
+							>
+								<input
+									id={id(`priority-${priority}`)}
+									name={`priority_${priority}`}
+									defaultValue={priorityWords(priority)}
+									className={inputClass}
+								/>
+							</Field>
+						))}
+					</div>
+				</fieldset>
 			</fieldset>
 		</>
 	);

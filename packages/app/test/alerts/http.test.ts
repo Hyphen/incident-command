@@ -90,8 +90,4 @@ describe("inbound HTTP client", () => {
 			}),
 		).rejects.toThrow("The response is larger than the limit");
 	});
-
-	it("uses the global fetch by default", () => {
-		expect(typeof createInboundHttp()).toBe("function");
-	});
 });

@@ -262,10 +262,23 @@ describe("AlertIngestService", () => {
 		expect(warn).toHaveBeenCalledWith(
 			`[alerts] ${integration.id} failed: socket closed`,
 		);
+		vi.spyOn(
+			t.services.alertIntegrations,
+			"authenticate",
+		).mockRejectedValueOnce(new Error("store down"));
+		expect(
+			await t.services.alertIngest.receive(integration.id, urlKey, {
+				headers: new Headers(),
+				read: async () => Buffer.alloc(0),
+			}),
+		).toEqual({ status: 503, outcome: "error" });
+		expect(warn).toHaveBeenCalledWith(
+			`[alerts] ${integration.id} failed: store down`,
+		);
 		warn.mockRestore();
 	});
 
-	it("refuses a request when too many requests run at the same time", async () => {
+	it("refuses a request with the route key when too many requests run at the same time", async () => {
 		const { t, integration, urlKey } = await setup();
 		let release = () => {};
 		const gate = new Promise<void>((resolve) => {
@@ -286,6 +299,10 @@ describe("AlertIngestService", () => {
 		expect(
 			await t.services.alertIngest.receive(integration.id, urlKey, slow),
 		).toEqual({ status: 503, outcome: "busy" });
+		// A request without the route key does not see the limit.
+		expect(
+			await t.services.alertIngest.receive(integration.id, "wrong", slow),
+		).toEqual({ status: 404, outcome: "not_found" });
 		release();
 		for (const result of await Promise.all(running)) {
 			expect(result.status).toBe(200);
