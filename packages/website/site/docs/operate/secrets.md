@@ -27,6 +27,8 @@ After the first admin exists, the setup page is closed. You can then remove `SET
 
 - The credentials of notification providers (API keys, auth tokens and secret access keys).
 - The authenticator secrets of members who use two-factor authentication.
+- The signing secrets of webhook endpoints.
+- The API key and the signing secret of a Resend inbound email provider.
 
 Make a key and set it:
 
@@ -43,6 +45,8 @@ Without `ENCRYPTION_KEY`:
 
 - You can turn channels on and off, and add providers that need no credentials, such as Amazon SES with an IAM role. You cannot save credentials.
 - The server stores new authenticator secrets as plain text. After you set the key, the next sign-in of each member encrypts that member's secret.
+- You cannot add a webhook endpoint.
+- You cannot add a Resend inbound email provider. SendGrid and Amazon SES do not need the key.
 
 Each encrypted value is bound to its provider and field, or to its member. A value that moves to a different place does not decrypt. The portal and the MCP server never show a saved credential again. Leave a credential field empty to keep the saved value.
 
@@ -52,6 +56,7 @@ If the key changes or is lost, the stored values do not decrypt:
 
 - The portal shows the providers whose credentials do not decrypt. Enter those credentials again.
 - The queue does not open. Enter the **Connection URI** again in the **Queue** card, and select **Save queue**.
+- The server does not send the events of a webhook endpoint whose signing secret does not decrypt. The delivery log shows the cause. Remove the endpoint and add it again.
 - A member whose authenticator secret does not decrypt sees "The server cannot read the authenticator secret. Check ENCRYPTION_KEY." That member must set up a new authenticator. Use the steps below.
 
 To give a member a new authenticator:

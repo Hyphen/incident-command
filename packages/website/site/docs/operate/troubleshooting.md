@@ -112,6 +112,20 @@ Prevent this problem:
 | The OAuth sign-in opens a page on the wrong host                                 | The OAuth metadata uses the **Public URL** setting, or else the host of the request.    | Set **Public URL** or `SITE_URL` to the address that the agent uses. A proxy must send the `Host` or `X-Forwarded-Host` header.                                       |
 | A tool call returns a message about a permission                                 | The agent does not have the permission for that tool.                                   | An admin gives the permission on the agent page. Read [Agent permissions](/docs/agents/permissions/).                                                                |
 
+## An email does not make an alert
+
+The page of the email provider in **Manage → Settings → Alerts** shows the time and the cause of the last refused request.
+
+| Response or note | Cause | Fix |
+| --- | --- | --- |
+| `404` with `not_found` | The URL at the provider is old or not correct. | Select **Make a new URL** and put the new URL in the provider settings. |
+| `signature` or `timestamp` | The signature key does not match, or the server clock is wrong. | Save the public key or the signing secret again. Sync the server clock. |
+| `credentials` | The server cannot decrypt the Resend secrets. | Set the `ENCRYPTION_KEY` that saved them, or save the secrets again. Read [Secrets and key rotation](/docs/operate/secrets/). |
+| `format` | The request is not an email that the server can parse. | Check the settings of the provider. Read [Inbound email](/docs/reference/inbound-email/). |
+| The response is `200` with `no_source` | No recipient is the address of an enabled source. | Copy the address from the source page. |
+
+Read [Alerts from email](/docs/guide/alerts/).
+
 ## Other problems
 
 - **The status page shows old data:** the read cache keeps data for `CACHE_TTL`. Read [Read cache](/docs/operate/scaling/#read-cache).

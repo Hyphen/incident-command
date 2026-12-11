@@ -172,6 +172,10 @@ describe("MongoStore", () => {
 			"agent_activity",
 			"agent_tokens",
 			"agents",
+			"alert_events",
+			"alert_integrations",
+			"alert_sources",
+			"alerts",
 			"incidents",
 			"invites",
 			"members",
@@ -186,6 +190,8 @@ describe("MongoStore", () => {
 			"services",
 			"sessions",
 			"subscribers",
+			"webhook_deliveries",
+			"webhook_endpoints",
 		]);
 		const indexes = await raw
 			.collection("service_status_changes")

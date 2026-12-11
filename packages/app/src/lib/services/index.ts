@@ -1,6 +1,10 @@
 import { seedDemo } from "../demo";
 import { ActivityService } from "./activity";
 import { AgentService } from "./agents";
+import { AlertIngestService } from "./alert-ingest";
+import { AlertIntegrationService } from "./alert-integrations";
+import { AlertSourceService } from "./alert-sources";
+import { AlertService } from "./alerts";
 import { ServiceCatalog } from "./catalog";
 import type { ServiceContext } from "./context";
 import { DevelopmentService } from "./development";
@@ -17,6 +21,7 @@ import { SettingsService } from "./settings";
 import { StatusService } from "./status";
 import { SubscriberService } from "./subscribers";
 import { TwoFactorService } from "./two-factor";
+import { WebhookService } from "./webhooks";
 
 export interface Services {
 	settings: SettingsService;
@@ -36,6 +41,11 @@ export interface Services {
 	subscribers: SubscriberService;
 	twoFactor: TwoFactorService;
 	development: DevelopmentService;
+	webhooks: WebhookService;
+	alertIntegrations: AlertIntegrationService;
+	alertSources: AlertSourceService;
+	alerts: AlertService;
+	alertIngest: AlertIngestService;
 	/** Idempotent first-boot tasks, such as seeding demo data. */
 	bootstrap(): Promise<void>;
 }
@@ -50,7 +60,8 @@ export function createServices(ctx: ServiceContext): Services {
 		settings,
 		notificationSettings,
 	);
-	const catalog = new ServiceCatalog(ctx, subscribers);
+	const webhooks = new WebhookService(ctx, notificationSettings);
+	const catalog = new ServiceCatalog(ctx, subscribers, webhooks);
 	const notificationJobs = new NotificationJobService(
 		ctx,
 		settings,
@@ -67,6 +78,7 @@ export function createServices(ctx: ServiceContext): Services {
 		notificationSettings,
 		regions,
 		notificationJobs,
+		webhooks,
 	);
 	const activity = new ActivityService(ctx);
 	const agents = new AgentService(ctx, activity);
@@ -77,6 +89,21 @@ export function createServices(ctx: ServiceContext): Services {
 	const members = new MemberService(ctx, sessions, oauth);
 	const twoFactor = new TwoFactorService(ctx, sessions);
 	const development = new DevelopmentService(ctx);
+	const alertIntegrations = new AlertIntegrationService(ctx);
+	const alertSources = new AlertSourceService(ctx, catalog, regions);
+	const alerts = new AlertService(
+		ctx,
+		alertSources,
+		incidents,
+		drafts,
+		webhooks,
+	);
+	const alertIngest = new AlertIngestService(
+		ctx,
+		alertIntegrations,
+		alertSources,
+		alerts,
+	);
 
 	return {
 		settings,
@@ -96,6 +123,11 @@ export function createServices(ctx: ServiceContext): Services {
 		subscribers,
 		twoFactor,
 		development,
+		webhooks,
+		alertIntegrations,
+		alertSources,
+		alerts,
+		alertIngest,
 		async bootstrap() {
 			await agents.migrate();
 			if (ctx.config.seedDemo && (await ctx.store.count("services")) === 0) {
@@ -104,6 +136,7 @@ export function createServices(ctx: ServiceContext): Services {
 			await settings.warm();
 			await notificationQueue.bootstrap();
 			await notificationJobs.recover();
+			void webhooks.sweep();
 		},
 	};
 }

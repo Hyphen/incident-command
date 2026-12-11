@@ -1,6 +1,11 @@
 import Link from "next/link";
 
-export type SettingsSection = "general" | "branding" | "notifications";
+export type SettingsSection =
+	| "general"
+	| "branding"
+	| "notifications"
+	| "webhooks"
+	| "alerts";
 
 export const SETTINGS_SECTIONS: {
 	key: SettingsSection;
@@ -14,6 +19,8 @@ export const SETTINGS_SECTIONS: {
 		label: "Notifications",
 		href: "/manage/settings/notifications",
 	},
+	{ key: "webhooks", label: "Webhooks", href: "/manage/settings/webhooks" },
+	{ key: "alerts", label: "Alerts", href: "/manage/settings/alerts" },
 ];
 
 /**

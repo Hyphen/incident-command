@@ -14,7 +14,31 @@ import {
 import type { Role } from "./domain/types";
 import type { AppError, ErrorCode } from "./errors";
 import catalog from "./flash-messages.json";
+import {
+	ALERT_INTEGRATION_CHANGED,
+	ALERT_INTEGRATION_IN_USE,
+	ALERT_INTEGRATION_LIMIT_REACHED,
+	ALERT_PUBLIC_KEY_INVALID,
+} from "./services/alert-integrations";
+import {
+	ALERT_PUBLIC_TEXT_REQUIRED,
+	ALERT_RESOLVE_NEEDS_KEY,
+	ALERT_SOURCE_CHANGED,
+	ALERT_SOURCE_LIMIT_REACHED,
+	ALERT_SOURCE_REGIONS_REQUIRED,
+} from "./services/alert-sources";
+import {
+	ALERT_ALREADY_RESOLVED,
+	ALERT_ALREADY_ROUTED,
+	ALERT_CHANGED,
+} from "./services/alerts";
 import { DEVELOPMENT_MODE_REQUIRED } from "./services/development";
+import {
+	WEBHOOK_DELIVERY_NOT_FAILED,
+	WEBHOOK_ENDPOINT_CHANGED,
+	WEBHOOK_LIMIT_REACHED,
+	WEBHOOK_URL_PRIVATE,
+} from "./services/webhooks";
 
 export type FlashKind = "notice" | "error";
 
@@ -76,6 +100,22 @@ const MESSAGE_CODES: Record<string, FlashCode> = {
 	[BRAND_ASSET_MESSAGES.favicon.size]: "favicon_too_large",
 	[BRAND_ASSET_MESSAGES.favicon.svg]: "favicon_svg",
 	[DEVELOPMENT_MODE_REQUIRED]: "development_mode_required",
+	[WEBHOOK_ENDPOINT_CHANGED]: "webhook_endpoint_changed",
+	[WEBHOOK_LIMIT_REACHED]: "webhook_limit_reached",
+	[WEBHOOK_URL_PRIVATE]: "webhook_url_private",
+	[WEBHOOK_DELIVERY_NOT_FAILED]: "webhook_delivery_not_failed",
+	[ALERT_ALREADY_RESOLVED]: "alert_already_resolved",
+	[ALERT_ALREADY_ROUTED]: "alert_already_routed",
+	[ALERT_CHANGED]: "alert_changed",
+	[ALERT_SOURCE_CHANGED]: "alert_source_changed",
+	[ALERT_INTEGRATION_CHANGED]: "alert_integration_changed",
+	[ALERT_SOURCE_LIMIT_REACHED]: "alert_source_limit_reached",
+	[ALERT_INTEGRATION_LIMIT_REACHED]: "alert_integration_limit_reached",
+	[ALERT_INTEGRATION_IN_USE]: "alert_integration_in_use",
+	[ALERT_RESOLVE_NEEDS_KEY]: "alert_resolve_needs_key",
+	[ALERT_PUBLIC_TEXT_REQUIRED]: "alert_public_text_required",
+	[ALERT_SOURCE_REGIONS_REQUIRED]: "alert_source_regions_required",
+	[ALERT_PUBLIC_KEY_INVALID]: "alert_public_key_invalid",
 };
 
 const ERROR_CODE_FLASH: Record<ErrorCode, FlashCode> = {

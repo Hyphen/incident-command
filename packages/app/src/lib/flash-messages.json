@@ -463,5 +463,150 @@
 		"id": "fls_k2m9favicon3svgx",
 		"kind": "error",
 		"text": "This SVG favicon is not allowed."
+	},
+	"webhook_saved": {
+		"id": "fls_x7852bjd7lggrjsv",
+		"kind": "notice",
+		"text": "Webhook endpoint saved"
+	},
+	"webhook_deleted": {
+		"id": "fls_1m10o0ytxsc9dii1",
+		"kind": "notice",
+		"text": "Webhook endpoint removed"
+	},
+	"webhook_test_sent": {
+		"id": "fls_xlgl2snefnj2oukk",
+		"kind": "notice",
+		"text": "The endpoint accepted the test event."
+	},
+	"webhook_test_failed": {
+		"id": "fls_xe0pzcz1hnj4l3ve",
+		"kind": "error",
+		"text": "The endpoint did not accept the test event. Examine the delivery below."
+	},
+	"webhook_retry_sent": {
+		"id": "fls_u7yvfwu49qdi0kqh",
+		"kind": "notice",
+		"text": "The endpoint accepted the delivery."
+	},
+	"webhook_retry_failed": {
+		"id": "fls_o3ut0k5jjctypczd",
+		"kind": "error",
+		"text": "The endpoint did not accept the delivery. Examine the delivery below."
+	},
+	"webhook_endpoint_changed": {
+		"id": "fls_0vba1ms5dtvurfcu",
+		"kind": "error",
+		"text": "Somebody else changed the webhook endpoint. Reload the page."
+	},
+	"webhook_limit_reached": {
+		"id": "fls_dng39pag2omxvv2l",
+		"kind": "error",
+		"text": "You can add a maximum of 20 webhook endpoints."
+	},
+	"webhook_url_private": {
+		"id": "fls_itzwqnyg0vzxeszy",
+		"kind": "error",
+		"text": "The URL leads to a private network address. Use a public URL, or allow private network addresses on the webhook channel."
+	},
+	"webhook_delivery_not_failed": {
+		"id": "fls_yn92cixbpsjbbgjx",
+		"kind": "error",
+		"text": "You can send a delivery again only after it failed."
+	},
+	"alert_resolved": {
+		"id": "fls_fi0qw5jvp8zftq1k",
+		"kind": "notice",
+		"text": "Alert resolved"
+	},
+	"alert_draft_created": {
+		"id": "fls_p1nrr7m14kyxdrq2",
+		"kind": "notice",
+		"text": "Draft created. Review it before you publish it."
+	},
+	"alert_source_saved": {
+		"id": "fls_gzwfh4ydyla0em84",
+		"kind": "notice",
+		"text": "Alert source saved"
+	},
+	"alert_source_deleted": {
+		"id": "fls_pp3snpmn656m1y96",
+		"kind": "notice",
+		"text": "Alert source removed"
+	},
+	"alert_address_regenerated": {
+		"id": "fls_pu564i31uhf6bhb0",
+		"kind": "notice",
+		"text": "The source has a new address. The old address does not work."
+	},
+	"alert_integration_saved": {
+		"id": "fls_qeahlulhx48xijjp",
+		"kind": "notice",
+		"text": "Email provider saved"
+	},
+	"alert_integration_deleted": {
+		"id": "fls_s8e6tb71cs5rmszb",
+		"kind": "notice",
+		"text": "Email provider removed"
+	},
+	"alert_already_resolved": {
+		"id": "fls_sm9ldrh170t7vieq",
+		"kind": "error",
+		"text": "This alert is already resolved."
+	},
+	"alert_already_routed": {
+		"id": "fls_4myp7t0jvxl5sddn",
+		"kind": "error",
+		"text": "This alert already has a draft or an incident."
+	},
+	"alert_changed": {
+		"id": "fls_a213cky5g8xrvoa2",
+		"kind": "error",
+		"text": "Somebody else changed the alert at the same time. Try again."
+	},
+	"alert_source_changed": {
+		"id": "fls_sa0gjur9mxn6nodx",
+		"kind": "error",
+		"text": "Somebody else changed the alert source. Reload the page."
+	},
+	"alert_integration_changed": {
+		"id": "fls_kjm0xm6swft7qjys",
+		"kind": "error",
+		"text": "Somebody else changed the email provider. Reload the page."
+	},
+	"alert_source_limit_reached": {
+		"id": "fls_fxkm5iu1fmvxyrg9",
+		"kind": "error",
+		"text": "You can add a maximum of 50 alert sources."
+	},
+	"alert_integration_limit_reached": {
+		"id": "fls_rf1of3igzuslf8lm",
+		"kind": "error",
+		"text": "You can add a maximum of 5 email providers."
+	},
+	"alert_integration_in_use": {
+		"id": "fls_cm72r7digni8zglm",
+		"kind": "error",
+		"text": "An alert source uses this email provider. Move or delete the source first."
+	},
+	"alert_resolve_needs_key": {
+		"id": "fls_q4wfcwen7r8ueoe8",
+		"kind": "error",
+		"text": "A resolve rule needs a deduplication key. Select a key that is not \"Each email\"."
+	},
+	"alert_public_text_required": {
+		"id": "fls_9xa0o4dbgrhtaniv",
+		"kind": "error",
+		"text": "Write the public title and the public message for the incident."
+	},
+	"alert_source_regions_required": {
+		"id": "fls_40apt40xqtd8zvyh",
+		"kind": "error",
+		"text": "Select one or more regions of the service. For all regions, select all regions."
+	},
+	"alert_public_key_invalid": {
+		"id": "fls_xwcfv9uwnw57znfc",
+		"kind": "error",
+		"text": "The public key is not a valid elliptic curve key. Paste the public key of the SendGrid security policy."
 	}
 }

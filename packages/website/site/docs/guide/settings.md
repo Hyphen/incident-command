@@ -1,11 +1,11 @@
 ---
 title: Settings
 navTitle: Settings
-description: Change the name, links, uptime window and two-factor rule of your status page, turn notification channels on and off, and clear test incidents in development mode.
+description: Change the name, links, uptime window and two-factor rule of your status page, turn notification channels on and off, add webhook endpoints and alert sources, and clear test incidents in development mode.
 order: 8
 ---
 
-The **Settings** page has three sections: **General**, **Branding** and **Notifications**. Select a section at the top of the page.
+The **Settings** page has five sections: **General**, **Branding**, **Notifications**, **Webhooks** and **Alerts**. Select a section at the top of the page.
 
 You must be an admin to use the **Settings** page.
 
@@ -160,9 +160,70 @@ A channel can also use providers from environment variables. When the channel ha
 
 You must be an admin. The **Webhooks** card has the **Allow private network addresses** check box.
 
+The check box also applies to webhook endpoints. See [Webhooks](#webhooks).
+
 When the box is clear, webhooks cannot post to hosts in a private network, for example `10.0.0.0/8`, `192.168.0.0/16` or `localhost`. Anyone can add a webhook on the public subscribe page. Thus, select this box only for an internal webhook.
 
 1. Go to **Settings**.
 2. Select **Notifications**.
 3. In the **Webhooks** card, select **Allow private network addresses**.
 4. Select **Save channel**.
+
+## Webhooks
+
+The **Webhooks** section has the webhook endpoints. An endpoint gets a signed request for each event that it selects. Use an endpoint to connect your own tools. For the events, the body and the signature, see [Event webhooks](/docs/reference/event-webhooks/).
+
+The server must have `ENCRYPTION_KEY` to save signing secrets. If it is not set, the page shows a message about it. See [Secrets and key rotation](/docs/operate/secrets/).
+
+You can add a maximum of 20 endpoints.
+
+## Add a webhook endpoint
+
+You must be an admin.
+
+1. Go to **Settings**.
+2. Select **Webhooks**.
+3. In **Add an endpoint**, enter the **URL**.
+4. Optional: enter a **Description**.
+5. Select one or more events.
+6. Select **Add endpoint**.
+7. Copy the signing secret. Your receiver uses it to verify each request.
+
+## Test a webhook endpoint
+
+1. In the **Webhooks** section, select the URL of the endpoint.
+2. In **Deliveries**, select **Send test event**.
+3. Examine the result at the top of the page and in the delivery log.
+
+A disabled endpoint also gets the test event. Thus, you can make sure that the receiver works before you turn on the endpoint again.
+
+## Read the delivery log
+
+The endpoint page shows each delivery, the newest first. Each delivery has its event, its state, its number of attempts and the cause of the last failure. Select **Body** to see the JSON that the server sent.
+
+To send a failed delivery again, select **Send again**. The delivery keeps its id.
+
+## Show or rotate the signing secret
+
+1. Select the URL of the endpoint.
+2. In **Signing secret**, select **Show secret** or **Rotate secret**.
+3. If you selected **Rotate secret**, confirm the rotation.
+
+After a rotation, each request has two signatures for 24 hours. Change the secret of your receiver in this time.
+
+## Turn an endpoint on or off
+
+1. Select the URL of the endpoint.
+2. Select or clear **Send events to this endpoint**.
+3. Select **Save**.
+
+When the events of an endpoint fail for 5 days, the server disables the endpoint. The list shows **Disabled after failures**. Repair the receiver, send a test event, and then turn on the endpoint again.
+
+## Alerts
+
+The **Alerts** section has the email providers and the alert sources. An email to the address of a source creates an alert. A source can also create a draft incident or publish an incident.
+
+- To add a provider or a source, see [Alerts from email](/docs/guide/alerts/).
+- To set up SendGrid, Resend or Amazon SES, see [Inbound email](/docs/reference/inbound-email/).
+
+The list of providers shows the state of each provider, for example **No signature check** or **Waits for the SNS subscription**.

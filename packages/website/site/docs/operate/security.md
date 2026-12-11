@@ -44,7 +44,7 @@ Read [Agent permissions](/docs/agents/permissions/) for the full list.
 
 ## Stored secrets
 
-- The server encrypts provider credentials and authenticator secrets with AES-256-GCM and `ENCRYPTION_KEY`.
+- The server encrypts provider credentials, the Resend secrets of inbound email and authenticator secrets with AES-256-GCM and `ENCRYPTION_KEY`.
 - The portal and the MCP server never show a saved credential again.
 
 Read [Secrets and key rotation](/docs/operate/secrets/).
@@ -54,6 +54,15 @@ Read [Secrets and key rotation](/docs/operate/secrets/).
 - A webhook posts only to public internet addresses, unless an admin allows private network addresses.
 - The server does not follow redirects, and stops a request after 10 seconds.
 - With `WEBHOOK_SECRET`, each request has an HMAC-SHA256 signature. Read [Webhooks](/docs/reference/webhooks/).
+
+## Inbound email
+
+- The URL of an email provider has a secret key. The server keeps only a hash of the key.
+- The server checks the signature of SendGrid (with a public key), Resend and Amazon SNS requests.
+- The server limits the size of each request and the number of alerts of each source.
+- The text of an email is data from a third party. The status page never shows it, and an automatic incident uses only the public text of the source.
+
+Read [Inbound email](/docs/reference/inbound-email/#security).
 
 ## The prebuilt image
 

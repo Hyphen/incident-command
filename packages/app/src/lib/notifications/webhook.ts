@@ -5,7 +5,7 @@ import {
 	AirhornSendType,
 } from "airhorn";
 import { hmacSha256 } from "../crypto";
-import { assertPublicUrl, publicDispatcher } from "./private-network";
+import { createWebhookSender } from "./webhook-request";
 
 export const SIGNATURE_HEADER = "x-incident-command-signature";
 
@@ -48,40 +48,24 @@ export class WebhookProvider implements AirhornProvider {
 			headers[SIGNATURE_HEADER] =
 				`sha256=${hmacSha256(this.options.secret, body)}`;
 		}
-		const doFetch = this.options.fetch ?? fetch;
-		const publicOnly = !this.options.allowPrivateNetworks;
-		try {
-			if (publicOnly) {
-				assertPublicUrl(message.to);
-			}
-			const response = await doFetch(message.to, {
-				method: "POST",
-				headers,
-				body,
-				// A redirect could lead to a private address. A webhook receiver answers itself.
-				redirect: "manual",
-				signal: AbortSignal.timeout(this.options.timeoutMs ?? 10_000),
-				...(publicOnly ? { dispatcher: publicDispatcher() } : {}),
-			});
-			return {
-				success: response.ok,
-				response: { status: response.status },
-				errors: response.ok
-					? []
-					: [new Error(`Webhook responded with status ${response.status}`)],
-			};
-		} catch (error) {
-			// `fetch` reports "fetch failed" and keeps the reason in `cause`.
-			const reason =
-				error instanceof Error && error.cause instanceof Error
-					? error.cause
-					: error;
-			const err = reason instanceof Error ? reason : new Error(String(reason));
-			return {
-				success: false,
-				response: { error: err.message },
-				errors: [err],
-			};
+		const result = await createWebhookSender(this.options.fetch)({
+			url: message.to,
+			body,
+			headers,
+			allowPrivateNetworks: this.options.allowPrivateNetworks,
+			timeoutMs: this.options.timeoutMs,
+		});
+		if (result.ok) {
+			return { success: true, response: { status: result.status }, errors: [] };
 		}
+		const error = result.error as Error;
+		return {
+			success: false,
+			response:
+				result.status === undefined
+					? { error: error.message }
+					: { status: result.status },
+			errors: [error],
+		};
 	}
 }

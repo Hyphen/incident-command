@@ -39,6 +39,14 @@ This page gives the meaning of each word that the docs use. The portal, the API 
 | **Permission** | One thing that a member role or an agent can do, for example `incidents.publish`.                                                               |
 | **API token**  | A secret that starts with `icmd_`. A script that cannot sign in uses it as a bearer token for the MCP server and the API.                       |
 
+## Alerts
+
+| Word               | Meaning                                                                                                                       |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Email provider** | A connection to SendGrid, Resend or Amazon SES that receives email for a domain and sends it to your server.                  |
+| **Alert source**   | One email address on the domain of a provider. Its rules make alerts from email, and its route can make a draft or an incident. |
+| **Alert**          | A problem that a monitor reports by email. An alert is `firing` or `resolved`. Read [Alerts from email](/docs/guide/alerts/).   |
+
 ## Notifications
 
 | Word                  | Meaning                                                                                                                                   |

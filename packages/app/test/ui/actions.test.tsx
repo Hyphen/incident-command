@@ -9,15 +9,22 @@ import {
 	clearIncidentsAction,
 	createAgentAction,
 	createAgentTokenAction,
+	createAlertDraftAction,
+	createAlertIntegrationAction,
+	createAlertSourceAction,
 	createIncidentAction,
 	createRegionAction,
 	createServiceAction,
+	createWebhookEndpointAction,
 	deleteAgentAction,
+	deleteAlertIntegrationAction,
+	deleteAlertSourceAction,
 	deleteIncidentAction,
 	deleteMemberAction,
 	deleteRegionAction,
 	deleteServiceAction,
 	deleteSubscriberAction,
+	deleteWebhookEndpointAction,
 	denyAgentAction,
 	discardDraftAction,
 	disconnectAgentAction,
@@ -27,15 +34,22 @@ import {
 	logoutAction,
 	moveNotificationProviderAction,
 	postIncidentUpdateAction,
+	regenerateAlertAddressAction,
+	regenerateAlertUrlAction,
 	removeNotificationProviderAction,
 	renewInviteLinkAction,
+	resolveAlertAction,
+	retryWebhookDeliveryAction,
 	revokeAgentTokenAction,
 	revokeInviteAction,
 	saveDraftAction,
+	sendTestWebhookAction,
 	setServiceStatusAction,
 	setupAction,
 	submitTwoFactorAction,
 	updateAgentAction,
+	updateAlertIntegrationAction,
+	updateAlertSourceAction,
 	updateBrandingAction,
 	updateGeneralSettingsAction,
 	updateMemberAction,
@@ -44,6 +58,8 @@ import {
 	updateRegionAction,
 	updateServiceAction,
 	updateSubscriberServicesAction,
+	updateWebhookEndpointAction,
+	webhookSecretAction,
 } from "@/app/manage/actions";
 import {
 	subscribeAction,
@@ -56,7 +72,7 @@ import { BRAND_ASSET_MESSAGES } from "@/lib/domain/brand-asset";
 import { totpAt } from "@/lib/domain/totp";
 import { SYSTEM_ACTOR } from "@/lib/services/context";
 import { ICO_FAVICON, JPEG_LOGO, PNG_LOGO } from "../brand-asset-bytes";
-import { agentActor } from "../helpers";
+import { agentActor, defined } from "../helpers";
 import {
 	AGENT_REDIRECT,
 	authorizationQuery,
@@ -1074,6 +1090,493 @@ describe("agent actions", () => {
 		expect(offSite.startsWith("/manage/agents?")).toBe(true);
 		expect(offSite).not.toContain("evil.example");
 		expect(flashMessage(offSite, "error")).toBe("That item was not found.");
+	});
+});
+
+describe("webhook endpoint actions", () => {
+	const KEY = { ENCRYPTION_KEY: "k".repeat(32) };
+	const URL = "https://hooks.example.com/status";
+
+	it("adds, changes and removes an endpoint", async () => {
+		const { app, services } = await setupApp(KEY);
+		const { actor } = await signIn(app, "admin");
+		const created = await createWebhookEndpointAction(
+			{},
+			form({
+				url: URL,
+				description: "Paging",
+				eventTypes: ["incident.created_v1", "incident.resolved_v1"],
+			}),
+		);
+		expect(created.secret).toMatch(/^whsec_/);
+		expect(created.url).toBe(URL);
+		const id = created.id as string;
+		const path = `/manage/settings/webhooks/${id}`;
+		expect(revalidatePath).toHaveBeenCalledWith("/manage/settings/webhooks");
+		await expect(
+			createWebhookEndpointAction({}, form({ url: URL })),
+		).resolves.toEqual({ error: expect.stringContaining("eventTypes") });
+
+		const endpoint = await services.webhooks.get(actor, id);
+		expectSameFlash(
+			await redirectOf(
+				updateWebhookEndpointAction(
+					form({
+						id,
+						revision: String(endpoint.revision),
+						url: URL,
+						description: "",
+						eventTypes: ["service.status_changed_v1"],
+					}),
+				),
+			),
+			`${path}?notice=Webhook endpoint saved`,
+		);
+		const saved = await services.webhooks.get(actor, id);
+		// An unchecked box turns the endpoint off. An empty description removes it.
+		expect(saved).toMatchObject({
+			enabled: false,
+			eventTypes: ["service.status_changed_v1"],
+		});
+		expect(saved.description).toBeUndefined();
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateWebhookEndpointAction(
+						form({
+							id,
+							revision: String(endpoint.revision),
+							url: URL,
+							eventTypes: ["incident.created_v1"],
+						}),
+					),
+				),
+				"error",
+			),
+		).toBe("Somebody else changed the webhook endpoint. Reload the page.");
+		// A form without a revision is not correct.
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateWebhookEndpointAction(
+						form({ id, url: URL, eventTypes: ["incident.created_v1"] }),
+					),
+				),
+				"error",
+			),
+		).toBe("Check the form and try again.");
+
+		expectSameFlash(
+			await redirectOf(deleteWebhookEndpointAction(form({ id }))),
+			"/manage/settings/webhooks?notice=Webhook endpoint removed",
+		);
+		expect(
+			flashMessage(
+				await redirectOf(deleteWebhookEndpointAction(form({ id }))),
+				"error",
+			),
+		).toBe("That item was not found.");
+	});
+
+	it("shows and rotates the secret, and sends test events", async () => {
+		const { app, services, sender } = await setupApp(KEY);
+		await signIn(app, "admin");
+		const { secret } = await createWebhookEndpointAction(
+			{},
+			form({ url: URL, eventTypes: ["incident.created_v1"] }),
+		);
+		const [endpoint] = await services.webhooks.list(SYSTEM_ACTOR);
+		const id = endpoint?.id as string;
+		const path = `/manage/settings/webhooks/${id}`;
+		await expect(
+			webhookSecretAction({}, form({ id, intent: "reveal" })),
+		).resolves.toEqual({ secret });
+		const rotated = await webhookSecretAction(
+			{},
+			form({ id, intent: "rotate" }),
+		);
+		expect(rotated).toEqual({
+			secret: expect.stringMatching(/^whsec_/),
+			rotated: true,
+		});
+		expect(rotated.secret).not.toBe(secret);
+		await expect(
+			webhookSecretAction({}, form({ id: "whe_none", intent: "reveal" })),
+		).resolves.toEqual({ error: 'Webhook endpoint "whe_none" was not found' });
+
+		expectSameFlash(
+			await redirectOf(sendTestWebhookAction(form({ id }))),
+			`${path}?notice=The endpoint accepted the test event.`,
+		);
+		sender.results = [{ ok: false, status: 500, error: new Error("500") }];
+		expectSameFlash(
+			await redirectOf(sendTestWebhookAction(form({ id }))),
+			`${path}?error=The endpoint did not accept the test event. Examine the delivery below.`,
+		);
+		const failed = (
+			await services.webhooks.deliveries(SYSTEM_ACTOR, id, { state: "failed" })
+		).deliveries[0];
+		sender.results = [{ ok: false, status: 500, error: new Error("500") }];
+		expectSameFlash(
+			await redirectOf(
+				retryWebhookDeliveryAction(
+					form({ id: failed?.id ?? "", endpointId: id }),
+				),
+			),
+			`${path}?error=The endpoint did not accept the delivery. Examine the delivery below.`,
+		);
+		expectSameFlash(
+			await redirectOf(
+				retryWebhookDeliveryAction(
+					form({ id: failed?.id ?? "", endpointId: id }),
+				),
+			),
+			`${path}?notice=The endpoint accepted the delivery.`,
+		);
+		expectSameFlash(
+			await redirectOf(
+				retryWebhookDeliveryAction(
+					form({ id: failed?.id ?? "", endpointId: id }),
+				),
+			),
+			`${path}?error=You can send a delivery again only after it failed.`,
+		);
+	});
+});
+
+describe("alert actions", () => {
+	const DOMAIN = "alerts.example.com";
+
+	async function provider() {
+		const created = await createAlertIntegrationAction(
+			{},
+			form({ provider: "sendgrid", name: "SendGrid", domain: DOMAIN }),
+		);
+		return created.id as string;
+	}
+
+	it("adds, changes and removes an email provider", async () => {
+		const { app, services } = await setupApp({
+			SITE_URL: "https://status.acme.dev",
+		});
+		const { actor } = await signIn(app, "admin");
+		const created = await createAlertIntegrationAction(
+			{},
+			form({ provider: "sendgrid", name: "SendGrid", domain: DOMAIN }),
+		);
+		const id = created.id as string;
+		expect(created.url).toMatch(
+			new RegExp(
+				`^https://status\\.acme\\.dev/api/inbound/email/${id}/[A-Za-z0-9_-]+$`,
+			),
+		);
+		expect(revalidatePath).toHaveBeenCalledWith("/manage/settings/alerts");
+		await expect(
+			createAlertIntegrationAction(
+				{},
+				form({ provider: "sendgrid", name: "X", domain: "no" }),
+			),
+		).resolves.toEqual({ error: expect.stringContaining("domain") });
+
+		const path = `/manage/settings/alerts/integrations/${id}`;
+		const regenerated = await regenerateAlertUrlAction({}, form({ id }));
+		expect(regenerated.id).toBe(id);
+		expect(regenerated.url).not.toBe(created.url);
+		await expect(
+			regenerateAlertUrlAction({}, form({ id: "ain_none" })),
+		).resolves.toEqual({ error: expect.stringContaining("ain_none") });
+
+		const current = await services.alertIntegrations.get(actor, id);
+		expectFlashRedirect(
+			await redirectOf(
+				updateAlertIntegrationAction(
+					form({
+						id,
+						revision: String(current.revision),
+						name: "Main",
+						domain: DOMAIN,
+						publicKey: "",
+					}),
+				),
+			),
+			path,
+			"notice",
+			"Email provider saved",
+		);
+		// An unchecked box turns the provider off.
+		expect((await services.alertIntegrations.get(actor, id)).enabled).toBe(
+			false,
+		);
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateAlertIntegrationAction(
+						form({ id, revision: "1", name: "Old", domain: DOMAIN }),
+					),
+				),
+				"error",
+			),
+		).toBe("Somebody else changed the email provider. Reload the page.");
+		// A form without a revision is not correct.
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateAlertIntegrationAction(form({ id, name: "X", domain: DOMAIN })),
+				),
+				"error",
+			),
+		).toBe("Check the form and try again.");
+
+		const sourceId = (
+			await services.alertSources.create(actor, {
+				name: "S",
+				integrationId: id,
+			})
+		).id;
+		expect(
+			flashMessage(
+				await redirectOf(deleteAlertIntegrationAction(form({ id }))),
+				"error",
+			),
+		).toBe(
+			"An alert source uses this email provider. Move or delete the source first.",
+		);
+		await services.alertSources.remove(actor, sourceId);
+		expectFlashRedirect(
+			await redirectOf(deleteAlertIntegrationAction(form({ id }))),
+			"/manage/settings/alerts",
+			"notice",
+			"Email provider removed",
+		);
+	});
+
+	it("adds, changes and removes an alert source", async () => {
+		const { app, services } = await setupApp();
+		const { actor } = await signIn(app, "admin");
+		const integrationId = await provider();
+		const url = await redirectOf(
+			createAlertSourceAction(
+				form({
+					integrationId,
+					name: "Grafana",
+					defaultPriority: "medium",
+					route: "none",
+					dedupMode: "extract",
+					dedupField: "subject",
+					dedupAfter: "host=",
+					dedupUntil: ";",
+					strip: "[FIRING]\n\n[OK]",
+					resolveField: "subject",
+					resolveMatch: "starts_with",
+					resolveValues: "[OK]",
+					priorityField: "subject",
+					priority_critical: "down, outage",
+					priority_low: " ",
+				}),
+			),
+		);
+		const [source] = await services.alertSources.list(actor);
+		expect(source?.rules).toEqual({
+			dedup: { mode: "extract", field: "subject", after: "host=", until: ";" },
+			strip: ["[FIRING]", "[OK]"],
+			resolve: { field: "subject", match: "starts_with", values: ["[OK]"] },
+			priority: [
+				{
+					priority: "critical",
+					field: "subject",
+					contains: ["down", "outage"],
+				},
+			],
+		});
+		const id = source?.id as string;
+		const path = `/manage/settings/alerts/sources/${id}`;
+		expectFlashRedirect(url, path, "notice", "Alert source saved");
+		expect(
+			flashMessage(
+				await redirectOf(
+					createAlertSourceAction(
+						form({
+							integrationId,
+							name: "Bad",
+							defaultPriority: "high",
+							route: "none",
+							dedupMode: "message",
+							resolveValues: "[OK]",
+							resolveField: "subject",
+							resolveMatch: "contains",
+						}),
+					),
+				),
+				"error",
+			),
+		).toBe(
+			'A resolve rule needs a deduplication key. Select a key that is not "Each email".',
+		);
+
+		expectFlashRedirect(
+			await redirectOf(
+				updateAlertSourceAction(
+					form({
+						id,
+						revision: "1",
+						name: "Grafana 2",
+						enabled: "on",
+						defaultPriority: "low",
+						route: "none",
+						dedupMode: "extract",
+						dedupField: "text",
+						dedupAfter: "id=",
+						dedupUntil: " ",
+					}),
+				),
+			),
+			path,
+			"notice",
+			"Alert source saved",
+		);
+		expect(await services.alertSources.get(actor, id)).toMatchObject({
+			name: "Grafana 2",
+			enabled: true,
+			rules: {
+				dedup: { mode: "extract", field: "text", after: "id=" },
+				strip: [],
+				priority: [],
+			},
+		});
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateAlertSourceAction(
+						form({
+							id,
+							revision: "1",
+							name: "X",
+							defaultPriority: "low",
+							route: "none",
+							dedupMode: "subject",
+						}),
+					),
+				),
+				"error",
+			),
+		).toBe("Somebody else changed the alert source. Reload the page.");
+
+		// The form sends back the priority rules that it cannot show.
+		const kept = [
+			{ priority: "low", field: "subject", contains: ["slow"] },
+			{ priority: "critical", field: "text", contains: ["down"] },
+		];
+		await redirectOf(
+			updateAlertSourceAction(
+				form({
+					id,
+					revision: "2",
+					name: "Grafana 2",
+					defaultPriority: "low",
+					route: "none",
+					dedupMode: "subject",
+					priorityField: "subject",
+					priority_high: "ignored",
+					priorityRules: JSON.stringify(kept),
+				}),
+			),
+		);
+		expect((await services.alertSources.get(actor, id)).rules.priority).toEqual(
+			kept,
+		);
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateAlertSourceAction(
+						form({
+							id,
+							revision: "3",
+							name: "Grafana 2",
+							defaultPriority: "low",
+							route: "none",
+							dedupMode: "subject",
+							priorityRules: "{bad",
+						}),
+					),
+				),
+				"error",
+			),
+		).toBe("Check the form and try again.");
+		expect(
+			flashMessage(
+				await redirectOf(
+					updateAlertSourceAction(
+						form({
+							id,
+							name: "X",
+							defaultPriority: "low",
+							route: "none",
+							dedupMode: "subject",
+						}),
+					),
+				),
+				"error",
+			),
+		).toBe("Check the form and try again.");
+
+		expectFlashRedirect(
+			await redirectOf(regenerateAlertAddressAction(form({ id }))),
+			path,
+			"notice",
+			"The source has a new address. The old address does not work.",
+		);
+		expectFlashRedirect(
+			await redirectOf(deleteAlertSourceAction(form({ id }))),
+			"/manage/settings/alerts",
+			"notice",
+			"Alert source removed",
+		);
+	});
+
+	it("resolves an alert and makes a draft from it", async () => {
+		const { app, services } = await setupApp();
+		const admin = await signIn(app, "admin");
+		const integrationId = await provider();
+		const created = await services.alertSources.create(admin.actor, {
+			name: "Grafana",
+			integrationId,
+		});
+		const source = await services.alertSources.find(created.id);
+		const record = (key: string) =>
+			services.alerts.record(defined(source), {
+				provider: "sendgrid",
+				deliveryKey: key,
+				recipients: [],
+				from: "monitor@example.com",
+				subject: "Disk full",
+				text: "Full.",
+				receivedAt: app.now().toISOString(),
+				attachmentCount: 0,
+			});
+		const id = (await record("m:1")).alertId as string;
+		await signIn(app, "editor");
+		const path = `/manage/alerts/${id}`;
+		expectFlashRedirect(
+			await redirectOf(createAlertDraftAction(form({ id }))),
+			path,
+			"notice",
+			"Draft created. Review it before you publish it.",
+		);
+		expect(
+			flashMessage(
+				await redirectOf(createAlertDraftAction(form({ id }))),
+				"error",
+			),
+		).toBe("This alert already has a draft or an incident.");
+		expectFlashRedirect(
+			await redirectOf(resolveAlertAction(form({ id }))),
+			path,
+			"notice",
+			"Alert resolved",
+		);
+		expect(
+			flashMessage(await redirectOf(resolveAlertAction(form({ id }))), "error"),
+		).toBe("This alert is already resolved.");
 	});
 });
 
