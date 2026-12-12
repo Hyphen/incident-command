@@ -205,7 +205,6 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  make-dir@3>semver: 6.3.1
   "@node-minify/core>glob": 10.5.0
   vitest>vite: 8.4.1
   "@vitest/mocker>vite": 8.4.1
