@@ -172,7 +172,7 @@ function accountPath(next: string): string {
 }
 
 export async function changePasswordAction(form: FormData): Promise<void> {
-	const { actor, services } = await requireMemberForAction(
+	const { actor, app, services } = await requireMemberForAction(
 		"viewer",
 		accountAccess,
 	);
@@ -183,6 +183,7 @@ export async function changePasswordAction(form: FormData): Promise<void> {
 			text(form, "newPassword"),
 		),
 	);
+	await startSession(app, actor.id);
 	redirect(flash(ACCOUNT, "password_updated"));
 }
 

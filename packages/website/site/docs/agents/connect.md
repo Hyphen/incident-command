@@ -138,7 +138,7 @@ These rules apply to an OAuth connection:
 
 Each member sees their connected agents on the **Agents** page and can disconnect them. An admin sees all connected agents and can disconnect each of them. A disconnected agent stops immediately.
 
-When an admin removes a member, or resets the password of a member, all OAuth connections of that member stop. The agents stay, but they have no owner after that. An API token does not stop, because it is not linked to a member.
+OAuth connections stop when an admin removes a member, when an admin resets the password, or when the member changes the password. The agents stay, but they have no owner after that. An API token does not stop, because it is not linked to a member.
 
 ## API tokens
 

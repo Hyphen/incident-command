@@ -257,6 +257,8 @@ describe("session actions", () => {
 	it("changes the signed-in member's password", async () => {
 		const { app } = await setupApp();
 		const { member } = await signIn(app, "viewer");
+		const previous = cookieJar.get(SESSION_COOKIE)?.value;
+		expect(previous).toBeTruthy();
 		expectSameFlash(
 			await redirectOf(
 				changePasswordAction(
@@ -265,6 +267,10 @@ describe("session actions", () => {
 			),
 			"/manage/account?error=Current password is incorrect",
 		);
+		expect(cookieJar.get(SESSION_COOKIE)?.value).toBe(previous);
+		await expect(
+			app.services.sessions.resolve(previous),
+		).resolves.toBeDefined();
 		expectSameFlash(
 			await redirectOf(
 				changePasswordAction(
@@ -273,6 +279,15 @@ describe("session actions", () => {
 			),
 			"/manage/account?notice=Password updated",
 		);
+		const next = cookieJar.get(SESSION_COOKIE)?.value;
+		expect(next).toBeTruthy();
+		expect(next).not.toBe(previous);
+		await expect(
+			app.services.sessions.resolve(previous),
+		).resolves.toBeUndefined();
+		await expect(app.services.sessions.resolve(next)).resolves.toMatchObject({
+			member: { id: member.id },
+		});
 		await expect(
 			app.services.members.authenticate({
 				email: member.email,

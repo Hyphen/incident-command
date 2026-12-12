@@ -98,6 +98,12 @@ export interface IndexDefinition {
 }
 
 /**
+ * Field that marks the first document in a collection.
+ * Readers omit this field. A unique index allows one marked document.
+ */
+export const BOOTSTRAP_FIELD = "setupClaim";
+
+/**
  * Secondary indexes each adapter should create. Unique indexes are also
  * enforced by the memory adapter so behavior matches across stores.
  */
@@ -241,6 +247,15 @@ export interface DocumentStore {
 	): Promise<number>;
 	/** Inserts a new document. Throws `ConflictError` on duplicate id or unique field. */
 	insert<C extends CollectionName>(collection: C, doc: Doc<C>): Promise<Doc<C>>;
+	/**
+	 * Inserts a document when the collection is empty.
+	 * Throws `ConflictError` when the collection has a document.
+	 * Two overlapping calls insert one document.
+	 */
+	insertIfEmpty<C extends CollectionName>(
+		collection: C,
+		doc: Doc<C>,
+	): Promise<Doc<C>>;
 	/**
 	 * Replaces an existing document by id. Resolves `undefined` when it does
 	 * not exist or does not match `options.where`.

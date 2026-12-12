@@ -141,6 +141,12 @@ export class CachedStore implements DocumentStore {
 		return this.write(collection, () => this.inner.insert(collection, doc));
 	}
 
+	insertIfEmpty<C extends CollectionName>(collection: C, doc: Doc<C>) {
+		return this.write(collection, () =>
+			this.inner.insertIfEmpty(collection, doc),
+		);
+	}
+
 	update<C extends CollectionName>(
 		collection: C,
 		doc: Doc<C>,
