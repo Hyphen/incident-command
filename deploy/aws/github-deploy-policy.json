@@ -1,0 +1,29 @@
+{
+	"Version": "2012-10-17",
+	"Statement": [
+		{
+			"Sid": "ReadAndUpdateTheService",
+			"Effect": "Allow",
+			"Action": ["ecs:DescribeServices", "ecs:UpdateService"],
+			"Resource": "arn:aws:ecs:REGION:ACCOUNT_ID:service/incident-command/incident-command"
+		},
+		{
+			"Sid": "ReadAndRegisterTaskDefinitions",
+			"Effect": "Allow",
+			"Action": ["ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"],
+			"Resource": "*"
+		},
+		{
+			"Sid": "PassTheTaskRolesToEcs",
+			"Effect": "Allow",
+			"Action": "iam:PassRole",
+			"Resource": [
+				"arn:aws:iam::ACCOUNT_ID:role/incident-command-ecs-execution",
+				"arn:aws:iam::ACCOUNT_ID:role/incident-command-ecs-task"
+			],
+			"Condition": {
+				"StringEquals": { "iam:PassedToService": "ecs-tasks.amazonaws.com" }
+			}
+		}
+	]
+}

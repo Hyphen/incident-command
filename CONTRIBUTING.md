@@ -75,6 +75,7 @@ A maintainer publishes a GitHub release with a tag such as `v1.2.3`. These workf
 
 - `release-docker.yml` builds the image from the tag, runs a smoke test and pushes `jaredwray/incident-command` to Docker Hub. It needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets in the `docker-hub` environment.
 - `release.yaml` deploys the documentation site, so the changelog shows the release. To deploy the site again without a release, run the workflow from the Actions tab. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in the `website` environment.
+- `deploy-production.yml` deploys the release to <https://status.hyphen.ai>. See [Production deploy](#production-deploy).
 
 Put an "Upgrade notes" heading in the release notes when operators must do work for the release.
 
@@ -140,6 +141,103 @@ If the Worker does not exist yet, wrangler asks to create it. A new secret makes
 ### Documentation site
 
 The `release.yaml` workflow deploys the documentation site to <https://incident-command.org> for each published release and on a manual run. The Worker config is `packages/website/wrangler.jsonc`. Set up the `website` GitHub environment as in steps 2 to 4 above, without the server action key. The API token needs Account > Workers Scripts > Edit and Zone > Workers Routes > Edit for `incident-command.org`.
+
+## Production deploy
+
+The `deploy-production.yml` workflow deploys a release to the Amazon ECS service at <https://status.hyphen.ai>. The service runs on Fargate behind an Application Load Balancer. The workflow runs for each published release. It does not deploy a prerelease, or a release that GitHub does not show as the latest release. The job uses the `production` GitHub environment.
+
+The workflow does these steps:
+
+1. It waits until Docker Hub has the `jaredwray/incident-command:<version>` tag from `release-docker.yml`.
+2. It gets an OIDC token from GitHub. AWS STS exchanges the token for temporary credentials of the deploy role. The repository holds no AWS access keys.
+3. It reads the task definition of the service and registers a new revision. The new revision changes only the image tag of the `app` container.
+4. It updates the service and waits until the ECS deployment is `COMPLETED`. If the deployment fails, the job fails. The deployment circuit breaker then starts the previous revision again.
+5. It checks `https://status.hyphen.ai/healthz`.
+
+The workflow does not change the load balancer, the database, the environment variables or the secrets. Change these items in AWS.
+
+### Before you publish a release
+
+1. Read the "Upgrade notes" of the release.
+2. If the release needs a new environment variable or secret, add it to the task definition and update the service. The workflow copies the current task definition, so the new version starts with the change.
+3. Make sure that you can restore the database to its state before the release. RDS automated backups give a restore to a point in time. You can also make a snapshot:
+
+   ```bash
+   aws rds create-db-snapshot --db-instance-identifier incident-command-db \
+     --db-snapshot-identifier incident-command-before-1-2-3
+   aws rds wait db-snapshot-available --db-snapshot-identifier incident-command-before-1-2-3
+   ```
+
+4. Publish the release.
+
+The workflow does not make a snapshot. A snapshot needs more AWS permissions for the deploy role, and automated backups give the same protection.
+
+### Deploy a specified version
+
+Run the workflow from the Actions tab. Give the version, such as `1.2.3`. With no version, the workflow deploys the latest release. A run with the version that is in production starts new tasks of that version.
+
+### Go back to an earlier version
+
+A manual run with an earlier version changes only the image. It does not change the data. A new version can change the stored data when it starts, and an earlier version can then fail to read the data. See [Upgrades and backups](https://incident-command.org/docs/operate/upgrades/).
+
+If the release notes show no data change, run the workflow with the earlier version. If not, do these steps:
+
+1. Restore the backup that you made before the upgrade. RDS restores a snapshot or a point in time into a new database instance.
+2. Put the address of the new instance in the `incident-command/database-url` secret.
+3. Run the workflow with the earlier version. The new tasks read the secret when they start.
+4. Make sure that the status page shows the correct data. Then delete the old database instance.
+
+The restore removes the data that the app wrote after the backup.
+
+The circuit breaker also starts the previous revision after a deployment that fails. If the new version changed the data before the failure, the previous revision can fail too. Then do the steps above.
+
+### One-time setup
+
+1. Create the ECS service as in the [AWS guide](https://incident-command.org/docs/deploy/aws/). The container must have the name `app` and must run the `jaredwray/incident-command` image from Docker Hub.
+2. Point the `status.hyphen.ai` domain at the load balancer, and set `SITE_URL` to `https://status.hyphen.ai`.
+3. Enable the deployment circuit breaker with rollback:
+
+   ```bash
+   aws ecs update-service --cluster incident-command --service incident-command \
+     --deployment-configuration 'deploymentCircuitBreaker={enable=true,rollback=true}'
+   ```
+
+4. Enable RDS automated backups:
+
+   ```bash
+   aws rds modify-db-instance --db-instance-identifier incident-command-db \
+     --backup-retention-period 7 --apply-immediately
+   ```
+
+5. Add GitHub as an OIDC identity provider of the AWS account. Do this step one time for each account:
+
+   ```bash
+   aws iam create-open-id-connect-provider \
+     --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
+   ```
+
+6. Edit [`deploy/aws/github-deploy-trust-policy.json`](deploy/aws/github-deploy-trust-policy.json). Replace `ACCOUNT_ID`. Replace `GITHUB_OWNER/GITHUB_REPOSITORY` with `Hyphen/incident-command`. The role then accepts only jobs that use the `production` environment of this repository.
+7. Edit [`deploy/aws/github-deploy-policy.json`](deploy/aws/github-deploy-policy.json). Replace `ACCOUNT_ID` and `REGION`. Make sure that the service ARN and the two role ARNs are those of your service.
+8. Create the deploy role:
+
+   ```bash
+   aws iam create-role --role-name incident-command-github-deploy \
+     --assume-role-policy-document file://deploy/aws/github-deploy-trust-policy.json
+   aws iam put-role-policy --role-name incident-command-github-deploy \
+     --policy-name deploy --policy-document file://deploy/aws/github-deploy-policy.json
+   ```
+
+9. In the GitHub repository, open **Settings > Environments** and create the `production` environment. Under **Deployment branches and tags**, select **Selected branches and tags**. Allow the `main` branch and the `v*` tags. This rule is necessary, because each job that uses the environment can assume the deploy role. Add a tag ruleset that lets only maintainers create `v*` tags. A person who can create a `v*` tag can run a job in the environment.
+10. Add these settings to the `production` environment:
+
+    | Name           | Type     | Value                                                 |
+    | -------------- | -------- | ----------------------------------------------------- |
+    | `AWS_ROLE_ARN` | Secret   | The ARN of the `incident-command-github-deploy` role. |
+    | `AWS_REGION`   | Variable | The AWS region of the service, such as `us-east-1`.   |
+    | `ECS_CLUSTER`  | Variable | The name of the ECS cluster.                          |
+    | `ECS_SERVICE`  | Variable | The name of the ECS service.                          |
+
+Do not commit the edited policy files.
 
 ## Security
 

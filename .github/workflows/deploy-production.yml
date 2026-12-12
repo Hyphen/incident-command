@@ -1,0 +1,347 @@
+name: deploy-production
+
+# Deploys a release of the app to Amazon ECS on Fargate. The ECS service is
+# the production instance at https://status.hyphen.ai.
+#
+# The workflow runs for each published GitHub release, and on a manual run
+# ("Run workflow" on the Actions tab).
+#   Release:     deploys the version of the release tag. It does not deploy a
+#                prerelease. It does not deploy a release that GitHub does
+#                not show as the latest release.
+#   Manual run:  deploys the version that you give. With no version, it
+#                deploys the latest release. A manual run changes only the
+#                image. It does not restore the data of an earlier version.
+#
+# The workflow does not build the image. release-docker.yml pushes
+# jaredwray/incident-command:<version> to Docker Hub for the same release.
+# The "prepare" job waits until Docker Hub has the tag.
+#
+# The "deploy" job reads the task definition of the ECS service. It changes
+# only the image tag of the "app" container and registers a new revision.
+# Then it updates the service, and ECS starts a rolling deployment. All other
+# settings (load balancer, database, environment variables, secrets) stay in
+# AWS. The job does not print the task definition, because the environment
+# values can be private.
+#
+# The repository holds no AWS access keys. The job gets an OIDC token from
+# GitHub. AWS STS exchanges the token for temporary credentials of an IAM
+# role. The trust policy of the role accepts only the "production" GitHub
+# environment of this repository.
+#
+# The "production" GitHub environment holds these settings:
+#   AWS_ROLE_ARN  secret:   the ARN of the IAM role for the deploy
+#   AWS_REGION    variable: the AWS region of the service, such as us-east-1
+#   ECS_CLUSTER   variable: the name of the ECS cluster
+#   ECS_SERVICE   variable: the name of the ECS service
+#
+# The jobs use curl, jq and the AWS CLI of the runner, not third-party
+# actions, so the Actions allowlist does not change.
+# See the "Production deploy" section of CONTRIBUTING.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to deploy, such as 1.2.3. Empty: the latest release."
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  # This job has no secrets. It finds the version and waits for the image.
+  prepare:
+    # A release event does not deploy a prerelease.
+    if: ${{ github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !contains(github.event.release.tag_name, '-')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read # read the latest release
+    env:
+      IMAGE_REPOSITORY: jaredwray/incident-command
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # The job installs no packages. Each job of this repository installs
+      # Socket Firewall (DEFENSE_IN_DEPTH.md).
+      - name: Install Socket Firewall
+        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        with:
+          mode: firewall-free
+          firewall-version: "1.16.0"
+
+      - name: Find the version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then
+            tag="$RELEASE_TAG"
+          elif [ -n "$INPUT_VERSION" ]; then
+            tag="$INPUT_VERSION"
+          else
+            tag=$(gh api "repos/${REPOSITORY}/releases/latest" --jq .tag_name)
+          fi
+          version="${tag#v}"
+          # The test must match the full string. A line-based test, such as
+          # grep, accepts a value that has a second line.
+          pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if [[ ! "$version" =~ $pattern ]]; then
+            echo "::error::The value is not a version such as 1.2.3 or 1.3.0-rc.1."
+            exit 1
+          fi
+          echo "Version: ${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      # A release starts release-docker.yml at the same time as this workflow.
+      # The image build can take many minutes, so a release run waits a
+      # maximum of 40 minutes. A manual run does one check. curl tries a
+      # check again only after a temporary error, such as a 429 or 503 status.
+      - name: Wait for the image on Docker Hub
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          url="https://hub.docker.com/v2/repositories/${IMAGE_REPOSITORY}/tags/${VERSION}"
+          attempts=1
+          if [ "$EVENT_NAME" = "release" ]; then
+            attempts=80
+          fi
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
+            code=$(curl -sS --retry 2 --max-time 20 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)
+            if [ "$code" = "200" ]; then
+              echo "Docker Hub has ${IMAGE_REPOSITORY}:${VERSION}."
+              exit 0
+            fi
+            if [ "$attempt" -ge "$attempts" ]; then
+              break
+            fi
+            sleep 30
+          done
+          echo "::error::Docker Hub does not have ${IMAGE_REPOSITORY}:${VERSION} (last HTTP status: ${code}). Examine the release-docker run."
+          exit 1
+
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read # read the latest release
+      id-token: write # get the OIDC token for the AWS role
+    # One deploy at a time. Do not cancel a deploy that is in progress.
+    # The group is on this job only, so a "prepare" job that waits for an
+    # image does not stop a manual run.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://status.hyphen.ai
+    env:
+      SITE_URL: https://status.hyphen.ai
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Install Socket Firewall
+        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        with:
+          mode: firewall-free
+          firewall-version: "1.16.0"
+
+      # A release of an earlier version line must not replace a later version
+      # in production. This check is in the deploy job, after the concurrency
+      # group. Thus a newer release that deploys first stops an older release
+      # that waits. A manual run always deploys. If the request for the latest
+      # release fails, the step fails.
+      - name: Decide if the version deploys
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          deploy=true
+          if [ "$EVENT_NAME" = "release" ]; then
+            latest=$(gh api "repos/${REPOSITORY}/releases/latest" --jq .tag_name)
+            if [ "$latest" != "$RELEASE_TAG" ]; then
+              echo "::notice::${RELEASE_TAG} is not the latest release (${latest}). The workflow does not deploy it."
+              deploy=false
+            fi
+          fi
+          echo "deploy=${deploy}" >> "$GITHUB_OUTPUT"
+
+      # The step keeps the AWS credentials in its shell only. It does not
+      # print the task definition or the answers of the AWS CLI. A deployment
+      # that does not become COMPLETED fails the job.
+      - name: Deploy the version and wait for the deployment
+        if: ${{ steps.decide.outputs.deploy == 'true' }}
+        env:
+          # The name is not AWS_ROLE_ARN, because the AWS CLI reads that name.
+          ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+          CONTAINER_NAME: app
+          AWS_PAGER: ""
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: |
+          if [ -z "$ROLE_ARN" ] || [ -z "$AWS_REGION" ] || [ -z "$ECS_CLUSTER" ] || [ -z "$ECS_SERVICE" ]; then
+            echo "::error::Set the AWS_ROLE_ARN secret and the AWS_REGION, ECS_CLUSTER and ECS_SERVICE variables in the production environment."
+            exit 1
+          fi
+          # Only this user can read the files of the step.
+          umask 077
+          work="${RUNNER_TEMP}/deploy-production"
+          mkdir -p "$work"
+
+          # Get the OIDC token of the job. The token goes to a file, so it is
+          # not in a command line. jq -j writes no newline after the token.
+          curl -sS --fail --retry 3 --max-time 20 \
+            -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" \
+            | jq -j '.value // empty' > "$work/oidc-token" || true
+          if [ ! -s "$work/oidc-token" ]; then
+            echo "::error::GitHub did not return an OIDC token."
+            exit 1
+          fi
+          echo "::add-mask::$(cat "$work/oidc-token")"
+
+          # Exchange the token for temporary credentials of the IAM role.
+          # The credentials stay valid for one hour.
+          credentials=$(aws sts assume-role-with-web-identity \
+            --role-arn "$ROLE_ARN" \
+            --role-session-name "deploy-production-${GITHUB_RUN_ID}" \
+            --web-identity-token "file://${work}/oidc-token" \
+            --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
+            --output text)
+          rm -f "$work/oidc-token"
+          read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN <<< "$credentials"
+          unset credentials
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$AWS_SESSION_TOKEN" ]; then
+            echo "::error::AWS STS did not return credentials."
+            exit 1
+          fi
+          echo "::add-mask::${AWS_SECRET_ACCESS_KEY}"
+          echo "::add-mask::${AWS_SESSION_TOKEN}"
+          export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+
+          # describe_service writes the service to service.json.
+          describe_service() {
+            aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+              --output json > "$work/service.json"
+          }
+
+          describe_service
+          if [ "$(jq -r '.services[0].status // ""' "$work/service.json")" != "ACTIVE" ]; then
+            echo "::error::The ECS cluster has no active service with the name in ECS_SERVICE."
+            exit 1
+          fi
+          breaker=$(jq -r '(.services[0].deploymentConfiguration.deploymentCircuitBreaker // {}) | (.enable == true and .rollback == true)' "$work/service.json")
+          if [ "$breaker" != "true" ]; then
+            echo "::warning::The deployment circuit breaker with rollback is off. A deployment that fails does not go back to the previous revision."
+          fi
+
+          current_arn=$(jq -r '.services[0].taskDefinition // ""' "$work/service.json")
+          aws ecs describe-task-definition --task-definition "$current_arn" \
+            --query taskDefinition --output json > "$work/current.json"
+          current_image=$(jq -r --arg name "$CONTAINER_NAME" \
+            '[.containerDefinitions[] | select(.name == $name) | .image] | first // ""' "$work/current.json")
+          # The image must be an incident-command repository with a tag. The
+          # job keeps the registry and the repository, and changes the tag.
+          pattern='^(.+/)?incident-command:([^:/@]+)$'
+          if [[ ! "$current_image" =~ $pattern ]]; then
+            echo "::error::The \"${CONTAINER_NAME}\" container of the service does not run an incident-command image with a tag."
+            exit 1
+          fi
+          current="${BASH_REMATCH[2]}"
+          repository="${current_image%:*}"
+          echo "Current version: ${current}"
+
+          if [ "$current" = "$VERSION" ]; then
+            # The service has the version already. Register no revision.
+            # Start new tasks from the same revision.
+            aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
+              --force-new-deployment --output json > "$work/update.json"
+          else
+            # ECS does not accept the read-only fields in a new revision.
+            jq --arg name "$CONTAINER_NAME" --arg image "${repository}:${VERSION}" \
+              'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
+                   .registeredAt, .registeredBy, .deregisteredAt, .deleteRequestedAt)
+               | (.containerDefinitions[] | select(.name == $name) | .image) = $image' \
+              "$work/current.json" > "$work/new.json"
+            new_arn=$(aws ecs register-task-definition --cli-input-json "file://${work}/new.json" \
+              --query 'taskDefinition.taskDefinitionArn' --output text)
+            echo "New revision: ${new_arn##*/}"
+            aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
+              --task-definition "$new_arn" --output json > "$work/update.json"
+          fi
+          deployment=$(jq -r '[.service.deployments[] | select(.status == "PRIMARY") | .id] | first // ""' "$work/update.json")
+          if [ -z "$deployment" ]; then
+            echo "::error::ECS did not return a deployment ID."
+            exit 1
+          fi
+          echo "Deployment: ${deployment}"
+
+          # Read the state of this deployment, not only the state of the
+          # service. After a rollback, the service is stable again, but this
+          # deployment is FAILED or is not in the list.
+          attempt=0
+          while [ "$attempt" -lt 120 ]; do
+            attempt=$((attempt + 1))
+            sleep 15
+            if ! describe_service; then
+              continue
+            fi
+            state=$(jq -r --arg id "$deployment" \
+              '[.services[0].deployments[]? | select(.id == $id) | .rolloutState // "IN_PROGRESS"] | first // "GONE"' "$work/service.json")
+            echo "Deployment state: ${state}"
+            case "$state" in
+              COMPLETED)
+                echo "Deployed version ${VERSION} to ${SITE_URL}." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+                ;;
+              FAILED)
+                jq -r --arg id "$deployment" \
+                  '.services[0].deployments[] | select(.id == $id) | .rolloutStateReason // empty' "$work/service.json"
+                echo "::error::The deployment failed. With the circuit breaker on, ECS starts the previous revision again. Examine the service events in ECS."
+                exit 1
+                ;;
+              GONE)
+                echo "::error::The service does not list the deployment. It failed, or a different deployment replaced it. Examine the service events in ECS."
+                exit 1
+                ;;
+            esac
+          done
+          echo "::error::The deployment did not become COMPLETED in 30 minutes. It continues in ECS. Examine the service events."
+          exit 1
+
+      # This check uses the public domain, so it also tests the domain and
+      # the certificate. "degraded" means that the database is offline.
+      - name: Check /healthz on the public domain
+        if: ${{ steps.decide.outputs.deploy == 'true' }}
+        run: |
+          health=""
+          attempt=0
+          while [ "$attempt" -lt 20 ]; do
+            attempt=$((attempt + 1))
+            if health=$(curl -fsS --max-time 10 "${SITE_URL}/healthz" 2>/dev/null); then
+              status=$(printf '%s' "$health" | jq -r '.status // ""' 2>/dev/null || true)
+              if [ "$status" = "ok" ]; then
+                echo "/healthz: ${health}"
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "::error::${SITE_URL}/healthz did not report ok. Last answer: ${health}"
+          exit 1
