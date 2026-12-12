@@ -1,4 +1,4 @@
-import type { Member, Service } from "@/lib/domain/types";
+import type { Member, Region, Service } from "@/lib/domain/types";
 import { ConflictError } from "@/lib/errors";
 import type { DocumentStore } from "@/lib/store/types";
 
@@ -12,6 +12,16 @@ function service(id: string, overrides: Partial<Service> = {}): Service {
 		createdAt: "2026-01-01T00:00:00.000Z",
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		...overrides,
+	};
+}
+
+function region(id: string): Region {
+	return {
+		id,
+		name: id,
+		order: 0,
+		createdAt: "2026-01-01T00:00:00.000Z",
+		updatedAt: "2026-01-01T00:00:00.000Z",
 	};
 }
 
@@ -367,6 +377,62 @@ export function runStoreContract(getStore: () => DocumentStore) {
 					where: [{ field: "status", op: "eq", value: "nothing" }],
 				}),
 			).resolves.toBe(0);
+		});
+
+		it("inserts one document when a collection is empty", async () => {
+			const store = getStore();
+			const first = member("m1", "a@example.com");
+			const second = member("m2", "b@example.com");
+			await expect(store.insertIfEmpty("members", first)).resolves.toEqual(
+				first,
+			);
+			await expect(store.get("members", "m1")).resolves.toEqual(first);
+			await expect(
+				store.find("members", {
+					where: [{ field: "id", op: "eq", value: "m1" }],
+				}),
+			).resolves.toEqual([first]);
+			await expect(
+				store.insertIfEmpty("members", second),
+			).rejects.toBeInstanceOf(ConflictError);
+			expect(await store.count("members")).toBe(1);
+			const renamed = { ...first, name: "Renamed" };
+			await expect(store.update("members", renamed)).resolves.toEqual(renamed);
+			await expect(store.get("members", "m1")).resolves.toEqual(renamed);
+			await store.insert("members", second);
+			await expect(
+				store.insertIfEmpty("members", member("m3", "c@example.com")),
+			).rejects.toBeInstanceOf(ConflictError);
+			expect(await store.count("members")).toBe(2);
+
+			const existing = service("svc");
+			await store.insert("services", existing);
+			await expect(
+				store.insertIfEmpty("services", service("other")),
+			).rejects.toBeInstanceOf(ConflictError);
+			expect(await store.count("services")).toBe(1);
+			await expect(store.get("services", "other")).resolves.toBeUndefined();
+			await expect(store.get("services", "svc")).resolves.toEqual(existing);
+
+			const left = region("r1");
+			const right = region("r2");
+			const raced = await Promise.allSettled([
+				store.insertIfEmpty("regions", left),
+				store.insertIfEmpty("regions", right),
+			]);
+			const won = raced.filter((result) => result.status === "fulfilled");
+			const lost = raced.filter((result) => result.status === "rejected");
+			expect(won).toHaveLength(1);
+			expect(lost).toHaveLength(1);
+			expect(lost[0]?.status === "rejected" && lost[0].reason).toBeInstanceOf(
+				ConflictError,
+			);
+			expect(await store.count("regions")).toBe(1);
+			const winner = won[0]?.status === "fulfilled" ? won[0].value : undefined;
+			expect(winner).toBeDefined();
+			await expect(store.get("regions", winner?.id ?? "")).resolves.toEqual(
+				winner,
+			);
 		});
 
 		it("keeps collections isolated", async () => {

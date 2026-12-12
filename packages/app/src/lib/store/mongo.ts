@@ -7,6 +7,7 @@ import {
 } from "mongodb";
 import { ConflictError } from "../errors";
 import {
+	BOOTSTRAP_FIELD,
 	COLLECTIONS,
 	type CollectionName,
 	type Condition,
@@ -47,6 +48,8 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const DUPLICATE_KEY = 11000;
 /** Never persist `undefined` as `null`, whatever the client's defaults are. */
 const WRITE_OPTIONS = { ignoreUndefined: true } as const;
+/** Readers omit the bootstrap flag. The stored document can still hold it. */
+const READ_PROJECTION = { _id: 0, [BOOTSTRAP_FIELD]: 0 } as const;
 
 /** Maps a document field to its Mongo path. `id` is stored as `_id` too, so use that index. */
 function path(field: string): string {
@@ -259,7 +262,7 @@ export class MongoStore implements DocumentStore {
 		query?: Query,
 	): Promise<Doc<C>[]> {
 		return this.run((db) =>
-			this.select<Doc<C>>(db, collection, query, { _id: 0 }),
+			this.select<Doc<C>>(db, collection, query, READ_PROJECTION),
 		);
 	}
 
@@ -270,7 +273,7 @@ export class MongoStore implements DocumentStore {
 		const doc = await this.run((db) =>
 			this.collection(db, collection).findOne<Doc<C>>(
 				{ _id: id },
-				{ projection: { _id: 0 } },
+				{ projection: READ_PROJECTION },
 			),
 		);
 		return doc ?? undefined;
@@ -293,6 +296,43 @@ export class MongoStore implements DocumentStore {
 			await this.run((db) =>
 				this.collection(db, collection).insertOne(toStored(doc), WRITE_OPTIONS),
 			);
+			return structuredClone(doc);
+		} catch (error) {
+			throw this.conflict(error, collection);
+		}
+	}
+
+	/**
+	 * Inserts a document when the collection has no other document.
+	 * The document keeps a bootstrap flag. The unique index lets one insert win.
+	 * This method returns the document without that flag.
+	 */
+	async insertIfEmpty<C extends CollectionName>(
+		collection: C,
+		doc: Doc<C>,
+	): Promise<Doc<C>> {
+		// This unique index allows one bootstrap flag in the collection.
+		await this.run((db) =>
+			this.collection(db, collection).createIndex(
+				{ [BOOTSTRAP_FIELD]: 1 },
+				{
+					unique: true,
+					partialFilterExpression: { [BOOTSTRAP_FIELD]: true },
+					name: "setup_claim",
+				},
+			),
+		);
+		try {
+			await this.run((db) =>
+				this.collection(db, collection).insertOne(
+					{ ...toStored(doc), [BOOTSTRAP_FIELD]: true },
+					WRITE_OPTIONS,
+				),
+			);
+			if ((await this.count(collection)) > 1) {
+				await this.delete(collection, doc.id);
+				throw new ConflictError(`A ${collection} record already exists`);
+			}
 			return structuredClone(doc);
 		} catch (error) {
 			throw this.conflict(error, collection);

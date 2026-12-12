@@ -128,6 +128,8 @@ When an admin turns the option off, each member keeps the authenticator. A membe
 
 The page shows "Password updated". If the password in **Current password** is incorrect, the page shows "Current password is incorrect".
 
+This browser stays signed in. The server ends the other sessions of this member. The server stops the OAuth connections of this member.
+
 ## If you cannot sign in
 
 The sign-in page has no link to reset a password. Ask an admin for help in these conditions:

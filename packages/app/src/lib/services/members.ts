@@ -215,8 +215,8 @@ export class MemberService {
 	}
 
 	/**
-	 * Creates the very first admin. Only allowed while no members exist, and
-	 * when a setup token is configured it must match.
+	 * Creates the first admin while the member collection is empty.
+	 * When a setup token is set, the token must match.
 	 */
 	async setup(
 		input: Omit<CreateMemberInput, "role">,
@@ -226,10 +226,16 @@ export class MemberService {
 		if (expected && token !== expected) {
 			throw new ForbiddenError("Invalid setup token");
 		}
-		if ((await this.count()) > 0) {
-			throw new ConflictError("Setup has already been completed");
+		const member = await this.build({ ...input, role: "admin" });
+		try {
+			await this.ctx.store.insertIfEmpty("members", member);
+		} catch (error) {
+			if (error instanceof ConflictError) {
+				throw new ConflictError("Setup has already been completed");
+			}
+			throw error;
 		}
-		return this.insert({ ...input, role: "admin" });
+		return toPublicMember(member);
 	}
 
 	async update(
@@ -278,6 +284,8 @@ export class MemberService {
 		parse(updateMemberSchema, { password: newPassword });
 		const passwordHash = await hashPassword(newPassword);
 		await this.save(member.id, () => ({ passwordHash }));
+		await this.sessions.destroyForMember(member.id);
+		await this.oauth.disconnectMember(member.id);
 	}
 
 	async delete(actor: Actor, id: string): Promise<void> {
@@ -317,10 +325,17 @@ export class MemberService {
 	}
 
 	private async insert(input: CreateMemberInput): Promise<PublicMember> {
+		const member = await this.build(input);
+		await this.ctx.store.insert("members", member);
+		return toPublicMember(member);
+	}
+
+	/** Builds a member row. The caller stores the row. */
+	private async build(input: CreateMemberInput): Promise<Member> {
 		const data = parse(createMemberSchema, input);
 		await this.assertEmailAvailable(data.email);
 		const now = iso(this.ctx.now());
-		const member: Member = {
+		return {
 			id: createId("mem"),
 			email: data.email,
 			name: data.name,
@@ -330,8 +345,6 @@ export class MemberService {
 			createdAt: now,
 			updatedAt: now,
 		};
-		await this.ctx.store.insert("members", member);
-		return toPublicMember(member);
 	}
 
 	private async openInvite(token: string): Promise<Invite | undefined> {
