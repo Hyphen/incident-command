@@ -25,7 +25,7 @@ Replace `<version>` with a release version, for example `1.2.3`, in the commands
 The prebuilt image is on Docker Hub:
 
 ```bash
-docker pull jaredwray/incident-command:<version>
+docker pull hyphen/incident-command:<version>
 ```
 
 The Compose stack needs `docker-compose.yml` and `.env.example` from the repository. Clone the release tag to get them:
@@ -87,7 +87,7 @@ To save notification provider credentials in the portal, also set `ENCRYPTION_KE
    ```yaml
    services:
      app:
-       image: jaredwray/incident-command:<version>
+       image: hyphen/incident-command:<version>
    ```
 
 2. Start the stack with both files:
@@ -113,7 +113,7 @@ docker run -d --name incident-command --restart unless-stopped -p 3000:3000 \
   -e DATABASE_URI='postgres://USER:PASSWORD@DB_HOST:5432/incident_command' \
   -e SITE_URL=https://status.example.com \
   -e SETUP_TOKEN='CHOOSE_A_LONG_TOKEN' \
-  jaredwray/incident-command:<version>
+  hyphen/incident-command:<version>
 ```
 
 To keep the settings in a file, use `docker run --env-file .env ...`. For an image that you built, replace the image name with `incident-command:<version>`.
@@ -145,7 +145,7 @@ docker compose -f docker-compose.yml -f compose.image.yaml up -d
 For plain Docker, pull the new version and replace the container:
 
 ```bash
-docker pull jaredwray/incident-command:<new-version>
+docker pull hyphen/incident-command:<new-version>
 docker rm -f incident-command
 ```
 

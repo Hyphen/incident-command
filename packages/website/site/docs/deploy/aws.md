@@ -36,7 +36,7 @@ Replace `<version>` with a release version, for example `1.2.3`, in the commands
 ECS can pull public images from Docker Hub. In the task definition, set the `image` of the `app` container:
 
 ```json
-"image": "jaredwray/incident-command:<version>"
+"image": "hyphen/incident-command:<version>"
 ```
 
 A Fargate task needs a route to the internet to pull the image. In a private subnet, a NAT gateway gives this route.
@@ -48,8 +48,8 @@ App Runner pulls images only from Amazon ECR and Amazon ECR Public. Copy the Doc
 ```bash
 aws ecr create-repository --repository-name incident-command
 aws ecr get-login-password | docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
-docker pull --platform linux/amd64 jaredwray/incident-command:<version>
-docker tag jaredwray/incident-command:<version> $REPO:<version>
+docker pull --platform linux/amd64 hyphen/incident-command:<version>
+docker tag hyphen/incident-command:<version> $REPO:<version>
 docker push $REPO:<version>
 ```
 

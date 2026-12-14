@@ -20,7 +20,7 @@ The tag `latest` is the latest release. Use a setup token of at least 32 charact
 docker run --rm -p 3000:3000 \
   -e SEED_DEMO=true \
   -e SETUP_TOKEN=change-me-with-a-32-length-token \
-  jaredwray/incident-command:latest
+  hyphen/incident-command:latest
 ```
 
 Open http://localhost:3000 for the status page and http://localhost:3000/manage/setup to create the first admin. The [quick start](/docs/getting-started/quick-start/) gives more ways to run it.

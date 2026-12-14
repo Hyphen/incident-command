@@ -18,7 +18,7 @@ This is the fastest way to see the product. It uses the in-memory store, so the 
    docker run --rm -p 3000:3000 \
      -e SEED_DEMO=true \
      -e SETUP_TOKEN=change-me-with-a-32-length-token \
-     jaredwray/incident-command:latest
+     hyphen/incident-command:latest
    ```
 
 3. Open http://localhost:3000 to see the status page with demo services and incidents.
