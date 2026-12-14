@@ -145,13 +145,17 @@ jobs:
 
       # The username is the Docker organization. The action exchanges the
       # GitHub ID token for a Docker Hub token, and it logs out at the end of
-      # the job.
+      # the job. The token can only push to hyphen/incident-command. Thus
+      # `scope` gives the token to Buildx for that repository only. Buildx
+      # pulls the base image and the SBOM scanner image without this token.
+      # `scope` needs Buildx 0.31.0 or later.
       - name: Log in to Docker Hub with OIDC
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         env:
           DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
         with:
           username: hyphen
+          scope: hyphen/incident-command@push
 
       - name: Push the image to Docker Hub
         env:
