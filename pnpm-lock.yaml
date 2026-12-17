@@ -211,6 +211,7 @@ overrides:
   "@vitejs/plugin-react>vite": 8.4.1
   "@modelcontextprotocol/sdk>cross-spawn": 7.1.2
   miniflare>ws: 8.23.1
+  mongodb-memory-server-core>mongodb: 7.10.0
 
 importers:
   .:
@@ -246,8 +247,8 @@ importers:
         specifier: ^2.5.0
         version: 2.5.0
       mongodb:
-        specifier: ^7.7.0
-        version: 7.7.0
+        specifier: ^7.8.0
+        version: 7.10.0
       next:
         specifier: ^16.4.5
         version: 16.4.5(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2656,10 +2657,10 @@ packages:
       }
     engines: { node: ">=8" }
 
-  bson@7.3.3:
+  bson@7.3.4:
     resolution:
       {
-        integrity: sha512-oz3LwE3qGEhTCSyhzQRLY3Bj1NLOsjFMf6tcmY5J8M+3R7EVcmoBfSHWvjUK3yXCLDUsGpIuB3aQL4nDZ1EV/g==,
+        integrity: sha512-eb33j2Ha6xgygjJ8bhI3sYaI9cLAbSaopZLRJQ5/rxk32XyBSoVVcbeHIzVGJx1SyQpyyoElkoEZgQrg+RVVoA==,
       }
     engines: { node: ">=20.19.0" }
 
@@ -4793,40 +4794,10 @@ packages:
       }
     engines: { node: ">=20.19.0" }
 
-  mongodb@7.5.0:
+  mongodb@7.10.0:
     resolution:
       {
-        integrity: sha512-5FnrEDLnvp6ycUOGLNLLU33BfCx2qmp2mJjGPDwKLruYsVzXVSK5fsGpoDXvsXJwBfBsD7ebMRdawbDxC2814g==,
-      }
-    engines: { node: ">=20.19.0" }
-    peerDependencies:
-      "@aws-sdk/credential-providers": ^3.806.0
-      "@mongodb-js/zstd": ^7.0.0
-      gcp-metadata: ^7.0.1
-      kerberos: ^7.0.0
-      mongodb-client-encryption: ^7.2.0
-      snappy: ^7.3.2
-      socks: ^2.8.6
-    peerDependenciesMeta:
-      "@aws-sdk/credential-providers":
-        optional: true
-      "@mongodb-js/zstd":
-        optional: true
-      gcp-metadata:
-        optional: true
-      kerberos:
-        optional: true
-      mongodb-client-encryption:
-        optional: true
-      snappy:
-        optional: true
-      socks:
-        optional: true
-
-  mongodb@7.7.0:
-    resolution:
-      {
-        integrity: sha512-XG1xXEqyouAV8GCb3PuRaujofeXKpAJAPvXYWZgHl6Dz4QHSJ1nRLl0+GpqaLTwKvC0RFE9truOur34RNFY1nw==,
+        integrity: sha512-BQuCo2KC+3iqWKYDJNMX3m/v5brHryW8HFzNLhZ0JVhfAxmAYd9n7bnFrbUj01vhQB6jc3EibillgxioT9ruxw==,
       }
     engines: { node: ">=20.19.0" }
     peerDependencies:
@@ -7764,7 +7735,7 @@ snapshots:
     dependencies:
       fill-range: 7.1.1
 
-  bson@7.3.3: {}
+  bson@7.3.4: {}
 
   buffer-equal-constant-time@1.0.1: {}
 
@@ -9283,7 +9254,7 @@ snapshots:
       find-cache-dir: 3.3.2
       follow-redirects: 1.16.2(debug@4.4.3(supports-color@10.2.2))
       https-proxy-agent: 7.0.6(supports-color@10.2.2)
-      mongodb: 7.5.0
+      mongodb: 7.10.0
       new-find-package-json: 2.0.0(supports-color@10.2.2)
       semver: 7.8.5
       tar-stream: 3.2.2
@@ -9319,16 +9290,10 @@ snapshots:
       - socks
       - supports-color
 
-  mongodb@7.5.0:
+  mongodb@7.10.0:
     dependencies:
       "@mongodb-js/saslprep": 1.6.1
-      bson: 7.3.3
-      mongodb-connection-string-url: 7.0.2
-
-  mongodb@7.7.0:
-    dependencies:
-      "@mongodb-js/saslprep": 1.6.1
-      bson: 7.3.3
+      bson: 7.3.4
       mongodb-connection-string-url: 7.0.2
 
   ms@2.1.3: {}

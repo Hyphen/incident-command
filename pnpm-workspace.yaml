@@ -23,6 +23,11 @@ overrides:
   "@modelcontextprotocol/sdk>cross-spawn": 7.1.2
   # Miniflare pins ws 8.21.0. ws 8.23.1 fixes CVE-2026-140009.
   "miniflare>ws": 8.23.1
+  # mongodb-memory-server-core 11.3.0 depends on mongodb ~7.5.0.
+  # That range stops before 7.6.0. mongodb 7.10.0 is the newest 7.x
+  # release outside the 7 day cooldown. It includes the 7.8.0 fixes
+  # for CVE-2026-126837 and CVE-2026-119179.
+  "mongodb-memory-server-core>mongodb": 7.10.0
 allowBuilds:
   esbuild: true # Vite and Wrangler native binary
   mongodb-memory-server: true # MongoDB binary for tests
