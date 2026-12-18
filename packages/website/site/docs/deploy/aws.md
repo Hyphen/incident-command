@@ -11,8 +11,8 @@ This guide runs the app on Amazon ECS Fargate, or on AWS App Runner for current 
 
 The repository has two files for this guide:
 
-- [`deploy/aws/iam-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/iam-policy.json): the SES and Secrets Manager permissions.
-- [`deploy/aws/ecs-task-definition.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/ecs-task-definition.json): the ECS task definition.
+- [`deploy/aws/iam-policy.json`](https://github.com/Hyphen/incident-command/blob/main/deploy/aws/iam-policy.json): the SES and Secrets Manager permissions.
+- [`deploy/aws/ecs-task-definition.json`](https://github.com/Hyphen/incident-command/blob/main/deploy/aws/ecs-task-definition.json): the ECS task definition.
 
 ## Before you start
 
@@ -122,7 +122,7 @@ aws sesv2 create-email-identity --email-identity example.com   # then add the DK
 ```
 
 - Set `EMAIL_FROM` (an address on the verified domain) and `AWS_SES_REGION`. `AWS_SES_REGION` also selects SES automatically. With only `AWS_REGION`, you must also set `EMAIL_PROVIDER=ses`.
-- Do not set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The SDK then uses the IAM role of the service. The role needs `ses:SendEmail` ([`iam-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/iam-policy.json)).
+- Do not set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The SDK then uses the IAM role of the service. The role needs `ses:SendEmail` ([`iam-policy.json`](https://github.com/Hyphen/incident-command/blob/main/deploy/aws/iam-policy.json)).
 - For text messages through Amazon SNS with the IAM role, give the role `sns:Publish`. Then add an Amazon SNS provider without keys in **Settings → Notifications**.
 - A new SES account is in the sandbox and can send only to verified addresses. Request production access in the SES console.
 
@@ -149,7 +149,7 @@ aws iam put-role-policy --role-name incident-command-ecs-task \
   --policy-name incident-command --policy-document file://deploy/aws/iam-policy.json
 ```
 
-Edit [`deploy/aws/ecs-task-definition.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/ecs-task-definition.json):
+Edit [`deploy/aws/ecs-task-definition.json`](https://github.com/Hyphen/incident-command/blob/main/deploy/aws/ecs-task-definition.json):
 
 1. Replace `<version>` in `image` with a release version, or set `image` to your ECR image.
 2. Replace `ACCOUNT_ID` and `REGION`.

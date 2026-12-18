@@ -68,4 +68,4 @@ One Next.js server runs all three parts. You can run it on any container host. T
 
 ## License
 
-Incident Command is open source under the [MIT license](https://github.com/jaredwray/incident-command/blob/main/LICENSE).
+Incident Command is open source under the [MIT license](https://github.com/Hyphen/incident-command/blob/main/LICENSE).

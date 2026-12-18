@@ -31,7 +31,7 @@ docker pull hyphen/incident-command:<version>
 The Compose stack needs `docker-compose.yml` and `.env.example` from the repository. Clone the release tag to get them:
 
 ```bash
-git clone --branch v<version> https://github.com/jaredwray/incident-command.git
+git clone --branch v<version> https://github.com/Hyphen/incident-command.git
 cd incident-command
 ```
 

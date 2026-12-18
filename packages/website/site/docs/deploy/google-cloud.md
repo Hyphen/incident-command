@@ -34,7 +34,7 @@ Cloud Run keeps a Docker Hub image in its cache for up to one hour. Google recom
 
 ### Build from source
 
-`gcloud run deploy --source .` builds the root `Dockerfile` with Cloud Build. [`deploy/gcp/cloudbuild.yaml`](https://github.com/jaredwray/incident-command/blob/main/deploy/gcp/cloudbuild.yaml) builds the image, pushes it to Artifact Registry and deploys it. These builds do not set `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`. See [Select the image](/docs/deploy/choose-a-platform/#select-the-image).
+`gcloud run deploy --source .` builds the root `Dockerfile` with Cloud Build. [`deploy/gcp/cloudbuild.yaml`](https://github.com/Hyphen/incident-command/blob/main/deploy/gcp/cloudbuild.yaml) builds the image, pushes it to Artifact Registry and deploys it. These builds do not set `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`. See [Select the image](/docs/deploy/choose-a-platform/#select-the-image).
 
 ## Create the database
 

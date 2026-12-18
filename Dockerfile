@@ -60,7 +60,7 @@ FROM node:${NODE_VERSION}-alpine AS runtime
 
 LABEL org.opencontainers.image.title="incident-command" \
       org.opencontainers.image.description="Status page, management portal and MCP server for incident command" \
-      org.opencontainers.image.source="https://github.com/jaredwray/incident-command" \
+      org.opencontainers.image.source="https://github.com/Hyphen/incident-command" \
       org.opencontainers.image.licenses="MIT"
 
 ENV NODE_ENV=production \

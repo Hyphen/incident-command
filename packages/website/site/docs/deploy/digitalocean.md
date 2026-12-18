@@ -5,7 +5,7 @@ description: Run Incident Command on DigitalOcean App Platform from one spec fil
 order: 4
 ---
 
-App Platform runs the Docker Hub image, or builds the `Dockerfile`, and attaches a managed Postgres database. One spec file describes the app: [`deploy/digitalocean/app.yaml`](https://github.com/jaredwray/incident-command/blob/main/deploy/digitalocean/app.yaml).
+App Platform runs the Docker Hub image, or builds the `Dockerfile`, and attaches a managed Postgres database. One spec file describes the app: [`deploy/digitalocean/app.yaml`](https://github.com/Hyphen/incident-command/blob/main/deploy/digitalocean/app.yaml).
 
 ## Before you start
 

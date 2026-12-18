@@ -5,7 +5,7 @@ description: Every environment variable that Incident Command reads, with its de
 order: 1
 ---
 
-Incident Command reads its configuration from environment variables. All variables are optional, and the server treats an empty value as not set. The repository has a commented template in [`.env.example`](https://github.com/jaredwray/incident-command/blob/main/.env.example).
+Incident Command reads its configuration from environment variables. All variables are optional, and the server treats an empty value as not set. The repository has a commented template in [`.env.example`](https://github.com/Hyphen/incident-command/blob/main/.env.example).
 
 A duration accepts `ms`, `s`, `m`, `h`, `hr` or `d`, for example `30s`, `15m` or `7d`. A number without a unit is in milliseconds.
 

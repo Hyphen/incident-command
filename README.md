@@ -2,9 +2,9 @@
 
 > Agent-based incident command. Status page, notifications and MCP in one open source server.
 
-[![tests](https://github.com/jaredwray/incident-command/actions/workflows/tests.yml/badge.svg)](https://github.com/jaredwray/incident-command/actions/workflows/tests.yml)
+[![tests](https://github.com/Hyphen/incident-command/actions/workflows/tests.yml/badge.svg)](https://github.com/Hyphen/incident-command/actions/workflows/tests.yml)
 [![docker](https://img.shields.io/docker/v/hyphen/incident-command?sort=semver&label=docker)](https://hub.docker.com/r/hyphen/incident-command)
-[![license](https://img.shields.io/github/license/jaredwray/incident-command)](LICENSE)
+[![license](https://img.shields.io/github/license/Hyphen/incident-command)](LICENSE)
 
 **Documentation: [incident-command.org](https://incident-command.org)**
 

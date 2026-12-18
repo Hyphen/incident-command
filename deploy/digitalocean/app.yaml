@@ -26,7 +26,7 @@ services:
     # Dockerfile at the repository root. deploy_on_push redeploys on each push
     # to the branch.
     # github:
-    #   repo: jaredwray/incident-command
+    #   repo: Hyphen/incident-command
     #   branch: main
     #   deploy_on_push: true
     # source_dir: /

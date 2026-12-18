@@ -44,4 +44,4 @@ See a live example at [dev.incident-command.org](https://dev.incident-command.or
 
 ## Open source
 
-Incident Command is MIT licensed. The source code is on [GitHub](https://github.com/jaredwray/incident-command). Read the [contribution guide](https://github.com/jaredwray/incident-command/blob/main/CONTRIBUTING.md) to help.
+Incident Command is MIT licensed. The source code is on [GitHub](https://github.com/Hyphen/incident-command). Read the [contribution guide](https://github.com/Hyphen/incident-command/blob/main/CONTRIBUTING.md) to help.

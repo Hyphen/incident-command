@@ -5,7 +5,7 @@ description: How Incident Command protects sign-in, sessions, tokens, stored sec
 order: 6
 ---
 
-This page tells how Incident Command protects your data, and what you must set as the operator. To report a vulnerability, read the [security policy](https://github.com/jaredwray/incident-command/blob/main/SECURITY.md).
+This page tells how Incident Command protects your data, and what you must set as the operator. To report a vulnerability, read the [security policy](https://github.com/Hyphen/incident-command/blob/main/SECURITY.md).
 
 ## What you must set
 
@@ -72,5 +72,5 @@ Read [Inbound email](/docs/reference/inbound-email/#security).
 
 ## The project
 
-- The [security policy](https://github.com/jaredwray/incident-command/blob/main/SECURITY.md) tells how to report a vulnerability. It also lists the measures that protect the repository and the release.
-- [DEFENSE_IN_DEPTH.md](https://github.com/jaredwray/incident-command/blob/main/DEFENSE_IN_DEPTH.md) is the checklist for the hardening of the repository. It covers the dependencies, the GitHub Actions workflows, the security tools and the repository settings.
+- The [security policy](https://github.com/Hyphen/incident-command/blob/main/SECURITY.md) tells how to report a vulnerability. It also lists the measures that protect the repository and the release.
+- [DEFENSE_IN_DEPTH.md](https://github.com/Hyphen/incident-command/blob/main/DEFENSE_IN_DEPTH.md) is the checklist for the hardening of the repository. It covers the dependencies, the GitHub Actions workflows, the security tools and the repository settings.

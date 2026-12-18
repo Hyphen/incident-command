@@ -9,10 +9,10 @@ The app runs on [Cloudflare Containers](https://developers.cloudflare.com/contai
 
 | File                                                                                                                                             | Content                                                         |
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| [`packages/app/wrangler.jsonc`](https://github.com/jaredwray/incident-command/blob/main/packages/app/wrangler.jsonc)                             | The Worker, the container, the Durable Object and the vars.     |
-| [`packages/app/cloudflare-worker.ts`](https://github.com/jaredwray/incident-command/blob/main/packages/app/cloudflare-worker.ts)                 | The Worker entry. It exports the `AppContainer` Durable Object. |
-| [`packages/app/src/lib/cloudflare-worker.ts`](https://github.com/jaredwray/incident-command/blob/main/packages/app/src/lib/cloudflare-worker.ts) | The logic of the Worker and the Durable Object.                 |
-| [`scripts/wrangler-docker.sh`](https://github.com/jaredwray/incident-command/blob/main/scripts/wrangler-docker.sh)                               | Gives `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` to the image build.  |
+| [`packages/app/wrangler.jsonc`](https://github.com/Hyphen/incident-command/blob/main/packages/app/wrangler.jsonc)                             | The Worker, the container, the Durable Object and the vars.     |
+| [`packages/app/cloudflare-worker.ts`](https://github.com/Hyphen/incident-command/blob/main/packages/app/cloudflare-worker.ts)                 | The Worker entry. It exports the `AppContainer` Durable Object. |
+| [`packages/app/src/lib/cloudflare-worker.ts`](https://github.com/Hyphen/incident-command/blob/main/packages/app/src/lib/cloudflare-worker.ts) | The logic of the Worker and the Durable Object.                 |
+| [`scripts/wrangler-docker.sh`](https://github.com/Hyphen/incident-command/blob/main/scripts/wrangler-docker.sh)                               | Gives `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` to the image build.  |
 
 ## How it works
 
@@ -53,7 +53,7 @@ Cloudflare cannot pull the Docker Hub image. With the `durable_object` schedulin
 Clone the release tag and install the dependencies. Replace `<version>` with a release version, for example `1.2.3`.
 
 ```bash
-git clone --branch v<version> https://github.com/jaredwray/incident-command.git
+git clone --branch v<version> https://github.com/Hyphen/incident-command.git
 cd incident-command
 pnpm install
 ```
