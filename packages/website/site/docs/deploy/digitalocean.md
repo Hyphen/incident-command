@@ -22,7 +22,7 @@ services:
   - name: web
     image:
       registry_type: DOCKER_HUB
-      registry: hyphen
+      registry: hyphenai
       repository: incident-command
       tag: "<version>"
 ```
