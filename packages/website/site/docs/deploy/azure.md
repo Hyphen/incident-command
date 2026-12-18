@@ -30,7 +30,7 @@ az group create --name $RG --location $LOCATION
 Container Apps runs images from public and private registries. It requires `linux/amd64` images, and the image is `linux/amd64`. Replace `<version>` with a release version, for example `1.2.3`:
 
 ```text
-docker.io/jaredwray/incident-command:<version>
+docker.io/hyphen/incident-command:<version>
 ```
 
 Docker Hub limits the number of image downloads. When a pull reaches the limit, the containers of the app do not start. To prevent this, Microsoft recommends a registry with sufficient limits, such as Azure Container Registry.
@@ -79,7 +79,7 @@ az containerapp up \
   --name incident-command \
   --resource-group $RG \
   --location $LOCATION \
-  --image docker.io/jaredwray/incident-command:<version> \
+  --image docker.io/hyphen/incident-command:<version> \
   --ingress external \
   --target-port 3000
 ```
@@ -127,7 +127,7 @@ Change the image to the new version:
 
 ```bash
 az containerapp update --name incident-command --resource-group $RG \
-  --image docker.io/jaredwray/incident-command:<new-version>
+  --image docker.io/hyphen/incident-command:<new-version>
 ```
 
 For a build from source, check out the new release tag. Then run the same `az containerapp up --source .` command again. See [Upgrades and backups](/docs/operate/upgrades/).

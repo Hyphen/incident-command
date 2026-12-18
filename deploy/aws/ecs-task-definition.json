@@ -13,7 +13,7 @@
 	"containerDefinitions": [
 		{
 			"name": "app",
-			"image": "jaredwray/incident-command:<version>",
+			"image": "hyphen/incident-command:<version>",
 			"essential": true,
 			"portMappings": [{ "containerPort": 3000, "protocol": "tcp" }],
 			"environment": [

@@ -9,7 +9,7 @@ This page gives short answers to the questions that people ask before they use I
 
 ## Is Incident Command free?
 
-Yes. Incident Command is open source under the [MIT license](https://github.com/jaredwray/incident-command/blob/main/LICENSE). You can use it, change it and run it for a company at no charge.
+Yes. Incident Command is open source under the [MIT license](https://github.com/Hyphen/incident-command/blob/main/LICENSE). You can use it, change it and run it for a company at no charge.
 
 You pay only for the infrastructure that you use: the container host, the database, and the email or text message providers. Read [Choose a platform](/docs/deploy/choose-a-platform/).
 
@@ -64,10 +64,10 @@ Read the release notes. Back up the database. Then change the image tag to the n
 
 ## How do I report a security problem?
 
-Follow the [security policy](https://github.com/jaredwray/incident-command/blob/main/SECURITY.md). [DEFENSE_IN_DEPTH.md](https://github.com/jaredwray/incident-command/blob/main/DEFENSE_IN_DEPTH.md) tells how the project protects its code and its releases. For the protections in the product, read [Security overview](/docs/operate/security/).
+Follow the [security policy](https://github.com/Hyphen/incident-command/blob/main/SECURITY.md). [DEFENSE_IN_DEPTH.md](https://github.com/Hyphen/incident-command/blob/main/DEFENSE_IN_DEPTH.md) tells how the project protects its code and its releases. For the protections in the product, read [Security overview](/docs/operate/security/).
 
 ## Where do I get help?
 
-- To report a bug or ask for a feature, open an issue on [GitHub](https://github.com/jaredwray/incident-command/issues).
+- To report a bug or ask for a feature, open an issue on [GitHub](https://github.com/Hyphen/incident-command/issues).
 - To fix a problem on your server, read [Troubleshooting](/docs/operate/troubleshooting/).
-- To change the code or the docs, read the [contribution guide](https://github.com/jaredwray/incident-command/blob/main/CONTRIBUTING.md).
+- To change the code or the docs, read the [contribution guide](https://github.com/Hyphen/incident-command/blob/main/CONTRIBUTING.md).

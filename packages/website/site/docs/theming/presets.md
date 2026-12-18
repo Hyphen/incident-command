@@ -11,7 +11,7 @@ A theme preset is a set of values for the 16 design tokens. This page is for con
 
 This example adds a preset with the id `forest`. An id contains only lowercase letters, digits and hyphens. It has a maximum of 40 characters.
 
-1. Create `packages/app/src/themes/forest.css` with a value for each token. The [themes folder](https://github.com/jaredwray/incident-command/tree/main/packages/app/src/themes) holds the other presets.
+1. Create `packages/app/src/themes/forest.css` with a value for each token. The [themes folder](https://github.com/Hyphen/incident-command/tree/main/packages/app/src/themes) holds the other presets.
 
    ```css
    [data-theme="forest"] {
@@ -35,15 +35,15 @@ This example adds a preset with the id `forest`. An id contains only lowercase l
    }
    ```
 
-2. Import the file in [`packages/app/src/app/globals.css`](https://github.com/jaredwray/incident-command/blob/main/packages/app/src/app/globals.css), next to the other presets:
+2. Import the file in [`packages/app/src/app/globals.css`](https://github.com/Hyphen/incident-command/blob/main/packages/app/src/app/globals.css), next to the other presets:
 
    ```css
    @import "../themes/forest.css";
    ```
 
-3. Add `{ id: "forest", name: "Forest", description: "..." }` to `THEMES` in [`packages/app/src/lib/theme.ts`](https://github.com/jaredwray/incident-command/blob/main/packages/app/src/lib/theme.ts).
-4. Add the id to the description of the `theme` field of `update_settings` in [`packages/app/src/lib/mcp/server.ts`](https://github.com/jaredwray/incident-command/blob/main/packages/app/src/lib/mcp/server.ts). That description names each preset for agents.
-5. Add the id to the list of preset ids in the `theme helpers` test in [`packages/app/test/lib/web.test.ts`](https://github.com/jaredwray/incident-command/blob/main/packages/app/test/lib/web.test.ts).
+3. Add `{ id: "forest", name: "Forest", description: "..." }` to `THEMES` in [`packages/app/src/lib/theme.ts`](https://github.com/Hyphen/incident-command/blob/main/packages/app/src/lib/theme.ts).
+4. Add the id to the description of the `theme` field of `update_settings` in [`packages/app/src/lib/mcp/server.ts`](https://github.com/Hyphen/incident-command/blob/main/packages/app/src/lib/mcp/server.ts). That description names each preset for agents.
+5. Add the id to the list of preset ids in the `theme helpers` test in [`packages/app/test/lib/web.test.ts`](https://github.com/Hyphen/incident-command/blob/main/packages/app/test/lib/web.test.ts).
 6. Run `pnpm lint`, `pnpm typecheck` and `pnpm test` from the repository root.
 
 The preset then shows in the theme picker of the portal. The `get_design_guide` MCP tool also lists it.
@@ -55,7 +55,7 @@ The preset then shows in the theme picker of the portal. The `get_design_guide` 
 - Set `color-scheme` to `light` or `dark`, as the other presets do.
 - The test also makes sure that `globals.css` imports each preset, and that each file in `packages/app/src/themes/` has an entry in `THEMES`.
 
-The app puts the id of the selected preset in the `data-theme` attribute of the `<html>` element. Thus a preset can also set dark mode values with `@media (prefers-color-scheme: dark)`. [`packages/app/src/themes/default.css`](https://github.com/jaredwray/incident-command/blob/main/packages/app/src/themes/default.css) shows this method:
+The app puts the id of the selected preset in the `data-theme` attribute of the `<html>` element. Thus a preset can also set dark mode values with `@media (prefers-color-scheme: dark)`. [`packages/app/src/themes/default.css`](https://github.com/Hyphen/incident-command/blob/main/packages/app/src/themes/default.css) shows this method:
 
 ```css
 @media (prefers-color-scheme: dark) {
@@ -71,7 +71,7 @@ The app puts the id of the selected preset in the `data-theme` attribute of the 
 
 ## Go further
 
-Small presentational components make the status page. They are in [`packages/app/src/components/status/`](https://github.com/jaredwray/incident-command/tree/main/packages/app/src/components/status), for example the banner, the incident card, the uptime bars, the system status and the timeline. Fork the repository. Restyle the components as necessary.
+Small presentational components make the status page. They are in [`packages/app/src/components/status/`](https://github.com/Hyphen/incident-command/tree/main/packages/app/src/components/status), for example the banner, the incident card, the uptime bars, the system status and the timeline. Fork the repository. Restyle the components as necessary.
 
 In a component, use only the theme token utilities, such as `bg-surface`, `text-muted` and `bg-operational`. Do not use raw palette classes.
 

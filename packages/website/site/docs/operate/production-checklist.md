@@ -44,7 +44,7 @@ Use this checklist before you give the status page address to your customers. Ea
 ## Backups and upgrades
 
 - [ ] Turn on automatic database backups, and restore one backup as a test. Read [Upgrades and backups](/docs/operate/upgrades/).
-- [ ] Subscribe to the [GitHub releases](https://github.com/jaredwray/incident-command/releases). Read the "Upgrade notes" heading of each release before you upgrade.
+- [ ] Subscribe to the [GitHub releases](https://github.com/Hyphen/incident-command/releases). Read the "Upgrade notes" heading of each release before you upgrade.
 
 ## Last checks
 

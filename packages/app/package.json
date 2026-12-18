@@ -8,7 +8,7 @@
 	"author": "Jared Wray <me@jaredwray.com>",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/jaredwray/incident-command.git",
+		"url": "https://github.com/Hyphen/incident-command.git",
 		"directory": "packages/app"
 	},
 	"engines": {

@@ -135,4 +135,4 @@ Read [Alerts from email](/docs/guide/alerts/).
 
 ## Get help
 
-If this page does not solve your problem, open an issue on [GitHub](https://github.com/jaredwray/incident-command/issues). Give the version of the image, the platform, the store, and the error message. Do not put secrets in the issue. To report a vulnerability, read the [security policy](https://github.com/jaredwray/incident-command/blob/main/SECURITY.md).
+If this page does not solve your problem, open an issue on [GitHub](https://github.com/Hyphen/incident-command/issues). Give the version of the image, the platform, the store, and the error message. Do not put secrets in the issue. To report a vulnerability, read the [security policy](https://github.com/Hyphen/incident-command/blob/main/SECURITY.md).

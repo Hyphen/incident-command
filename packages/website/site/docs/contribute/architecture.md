@@ -5,7 +5,7 @@ description: The layout of the Incident Command code, the path of a request to t
 order: 1
 ---
 
-This page is for contributors. It shows the layout of the code in `packages/app` and the path of a request through it. The [Introduction](/docs/#how-it-works) gives the diagram of the parts. To set up the repository and run the checks, read [CONTRIBUTING.md](https://github.com/jaredwray/incident-command/blob/main/CONTRIBUTING.md).
+This page is for contributors. It shows the layout of the code in `packages/app` and the path of a request through it. The [Introduction](/docs/#how-it-works) gives the diagram of the parts. To set up the repository and run the checks, read [CONTRIBUTING.md](https://github.com/Hyphen/incident-command/blob/main/CONTRIBUTING.md).
 
 ## Code layout
 

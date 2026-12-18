@@ -18,7 +18,7 @@ This is the fastest way to see the product. It uses the in-memory store, so the 
    docker run --rm -p 3000:3000 \
      -e SEED_DEMO=true \
      -e SETUP_TOKEN=change-me-with-a-32-length-token \
-     jaredwray/incident-command:latest
+     hyphen/incident-command:latest
    ```
 
 3. Open http://localhost:3000 to see the status page with demo services and incidents.
@@ -34,7 +34,7 @@ Use this way to keep your data between restarts. The Compose file builds the ima
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/jaredwray/incident-command.git
+   git clone https://github.com/Hyphen/incident-command.git
    ```
 
 2. Go to the repository folder and copy the example settings:
@@ -67,7 +67,7 @@ Use this way to change the code. You need Node.js 24 and pnpm. Run `corepack ena
 1. Clone the repository and install the dependencies:
 
    ```bash
-   git clone https://github.com/jaredwray/incident-command.git && cd incident-command && pnpm install
+   git clone https://github.com/Hyphen/incident-command.git && cd incident-command && pnpm install
    ```
 
 2. Start the development server with demo data:
@@ -78,7 +78,7 @@ Use this way to change the code. You need Node.js 24 and pnpm. Run `corepack ena
 
 3. Open http://localhost:3000 and http://localhost:3000/manage/setup.
 
-Without `DATABASE_URI`, the server uses the in-memory store. The repository is a pnpm workspace. The app is in `packages/app`, and `pnpm dev` reads a `.env` file from that folder. The [contribution guide](https://github.com/jaredwray/incident-command/blob/main/CONTRIBUTING.md) tells more.
+Without `DATABASE_URI`, the server uses the in-memory store. The repository is a pnpm workspace. The app is in `packages/app`, and `pnpm dev` reads a `.env` file from that folder. The [contribution guide](https://github.com/Hyphen/incident-command/blob/main/CONTRIBUTING.md) tells more.
 
 ## Next steps
 

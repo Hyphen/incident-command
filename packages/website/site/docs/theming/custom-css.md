@@ -174,4 +174,4 @@ This stylesheet uses each method on this page. The `get_design_guide` MCP tool r
 
 ## Source of the lists
 
-The `get_design_guide` MCP tool gives the same tokens, selectors, rules and limits to an agent. The source of the lists on this page is [`packages/app/src/lib/design.ts`](https://github.com/jaredwray/incident-command/blob/main/packages/app/src/lib/design.ts).
+The `get_design_guide` MCP tool gives the same tokens, selectors, rules and limits to an agent. The source of the lists on this page is [`packages/app/src/lib/design.ts`](https://github.com/Hyphen/incident-command/blob/main/packages/app/src/lib/design.ts).
