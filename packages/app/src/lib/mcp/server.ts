@@ -37,7 +37,7 @@ import { invitePath } from "../services/members";
 import { visibleSettings } from "../services/settings";
 
 export const MCP_SERVER_NAME = "incident-command";
-export const MCP_SERVER_VERSION = "0.1.1";
+export const MCP_SERVER_VERSION = "0.1.2";
 
 const BASE_INSTRUCTIONS = `You are connected to an incident command service that powers a public status page.
 - Use get_status first to understand the current state.
