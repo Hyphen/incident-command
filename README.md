@@ -3,7 +3,7 @@
 > Agent-based incident command. Status page, notifications and MCP in one open source server.
 
 [![tests](https://github.com/Hyphen/incident-command/actions/workflows/tests.yml/badge.svg)](https://github.com/Hyphen/incident-command/actions/workflows/tests.yml)
-[![docker](https://img.shields.io/docker/v/hyphen/incident-command?sort=semver&label=docker)](https://hub.docker.com/r/hyphen/incident-command)
+[![docker](https://img.shields.io/docker/v/hyphenai/incident-command?sort=semver&label=docker)](https://hub.docker.com/r/hyphenai/incident-command)
 [![license](https://img.shields.io/github/license/Hyphen/incident-command)](LICENSE)
 
 **Documentation: [incident-command.org](https://incident-command.org)**
@@ -31,13 +31,13 @@
 
 ## Quick start
 
-Run the latest image from [Docker Hub](https://hub.docker.com/r/hyphen/incident-command) with demo data. Use a setup token of at least 32 characters. The example token has 32 characters.
+Run the latest image from [Docker Hub](https://hub.docker.com/r/hyphenai/incident-command) with demo data. Use a setup token of at least 32 characters. The example token has 32 characters.
 
 ```bash
 docker run --rm -p 3000:3000 \
   -e SEED_DEMO=true \
   -e SETUP_TOKEN=change-me-with-a-32-length-token \
-  hyphen/incident-command:latest
+  hyphenai/incident-command:latest
 ```
 
 Open http://localhost:3000 for the status page and http://localhost:3000/manage/setup to create the first admin with the `SETUP_TOKEN`. The image is `linux/amd64`. On an Arm computer, add `--platform linux/amd64`.

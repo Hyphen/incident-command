@@ -1,6 +1,6 @@
 name: release-docker
 
-# Publishes the app image to Docker Hub as hyphen/incident-command for each
+# Publishes the app image to Docker Hub as hyphenai/incident-command for each
 # published GitHub release. To try again after a failure, use "Re-run jobs" on
 # the run. A new run of the same release pushes the same tags.
 #
@@ -16,13 +16,13 @@ name: release-docker
 # and docker/login-action exchanges it for a short-lived Docker Hub token.
 #
 # The "docker-hub" GitHub environment holds one variable (not a secret):
-#   DOCKERHUB_OIDC_CONNECTIONID  the ID of the OIDC connection of the hyphen
+#   DOCKERHUB_OIDC_CONNECTIONID  the ID of the OIDC connection of the hyphenai
 #                                Docker organization
 #
 # The OIDC connection in Docker Hub has one ruleset:
 #   Subject claim  the "sub" claim of this job. The job uses the "docker-hub"
 #                  environment, so the claim ends in ":environment:docker-hub".
-#   Resources      hyphen/incident-command only
+#   Resources      hyphenai/incident-command only
 #   Scopes         Image Push
 #
 # The job uses the Docker CLI and Buildx of the runner. The only third-party
@@ -59,9 +59,9 @@ jobs:
       id-token: write # the GitHub ID token for the Docker Hub OIDC login
     environment:
       name: docker-hub
-      url: https://hub.docker.com/r/hyphen/incident-command
+      url: https://hub.docker.com/r/hyphenai/incident-command
     env:
-      IMAGE: docker.io/hyphen/incident-command
+      IMAGE: docker.io/hyphenai/incident-command
       PLATFORMS: linux/amd64
     steps:
       - name: Check the release tag
@@ -145,7 +145,7 @@ jobs:
 
       # The username is the Docker organization. The action exchanges the
       # GitHub ID token for a Docker Hub token, and it logs out at the end of
-      # the job. The token can only push to hyphen/incident-command. Thus
+      # the job. The token can only push to hyphenai/incident-command. Thus
       # `scope` gives the token to Buildx for that repository only. Buildx
       # pulls the base image and the SBOM scanner image without this token.
       # `scope` needs Buildx 0.31.0 or later.
@@ -154,8 +154,8 @@ jobs:
         env:
           DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
         with:
-          username: hyphen
-          scope: hyphen/incident-command@push
+          username: hyphenai
+          scope: hyphenai/incident-command@push
 
       - name: Push the image to Docker Hub
         env:
