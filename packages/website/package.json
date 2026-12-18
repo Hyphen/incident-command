@@ -1,6 +1,6 @@
 {
 	"name": "@incident-command/website",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "The Incident Command documentation site (https://incident-command.org), built with docula.",
 	"private": true,
 	"type": "module",
