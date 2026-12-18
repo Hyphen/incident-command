@@ -1,6 +1,6 @@
 {
 	"name": "incident-command",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Agent-based incident command. Status page, notifications and MCP in one open source server.",
 	"private": true,
 	"type": "module",
