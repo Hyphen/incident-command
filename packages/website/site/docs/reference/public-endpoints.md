@@ -23,6 +23,7 @@ This page lists the paths that an Incident Command server serves. The paths are 
 | `/api/v1/subscribers` | Bearer token | Subscribers. Read the [REST API](/docs/reference/rest-api/).                                  |
 | `/api/v1/openapi.json` | Public      | The OpenAPI document of the REST API, with your server as the server URL.                     |
 | `/api/mcp`            | Bearer token | The MCP server. Read [Connect an agent](/docs/agents/connect/).                               |
+| `/api/inbound/email/{id}/{key}` | Secret URL | Emails from an email provider (`POST`). Read [Inbound email](/docs/reference/inbound-email/). |
 | `/manage`             | Members      | The management portal.                                                                        |
 | `/healthz`            | Public       | The health check.                                                                             |
 

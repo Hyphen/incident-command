@@ -31,9 +31,15 @@ import {
 	type ServiceStatus,
 	type ServiceStatusOverride,
 	type StoredIncident,
+	type WebhookEventType,
 } from "../domain/types";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import type { NotificationEvent } from "../notifications/templates";
+import {
+	type DeletedEventData,
+	incidentEventData,
+	webhookEventFor,
+} from "../notifications/webhook-events";
 import type { Condition, ReadOptions } from "../store/types";
 import type { ServiceCatalog } from "./catalog";
 import {
@@ -48,6 +54,7 @@ import type { NotificationSettingsService } from "./notification-settings";
 import type { RegionService } from "./regions";
 import type { SettingsService } from "./settings";
 import type { SubscriberService } from "./subscribers";
+import type { WebhookService } from "./webhooks";
 
 export const OPEN_STATUSES: readonly EventStatus[] = [
 	"investigating",
@@ -412,6 +419,7 @@ export class IncidentService {
 	private readonly notificationSettings: NotificationSettingsService;
 	private readonly regions: RegionService;
 	private readonly jobs: NotificationJobService;
+	private readonly webhooks: WebhookService;
 
 	constructor(
 		ctx: ServiceContext,
@@ -421,6 +429,7 @@ export class IncidentService {
 		notificationSettings: NotificationSettingsService,
 		regions: RegionService,
 		jobs: NotificationJobService,
+		webhooks: WebhookService,
 	) {
 		this.ctx = ctx;
 		this.catalog = catalog;
@@ -429,6 +438,7 @@ export class IncidentService {
 		this.notificationSettings = notificationSettings;
 		this.regions = regions;
 		this.jobs = jobs;
+		this.webhooks = webhooks;
 	}
 
 	async list(options: IncidentListOptions = {}): Promise<Incident[]> {
@@ -603,14 +613,10 @@ export class IncidentService {
 			this.plan(incident, data.serviceStatus, true),
 			data.serviceStatuses,
 		);
-		await this.notify(
-			actor,
-			kind === "incident" ? "incident.created" : "maintenance.scheduled",
-			incident,
-			update,
-			data.notify,
-			options,
-		);
+		const event =
+			kind === "incident" ? "incident.created" : "maintenance.scheduled";
+		await this.emitEvent(webhookEventFor(event), incident, update);
+		await this.notify(actor, event, incident, update, data.notify, options);
 		return incident;
 	}
 
@@ -699,6 +705,7 @@ export class IncidentService {
 				: closing && !wasClosed
 					? "maintenance.completed"
 					: "maintenance.updated";
+		await this.emitEvent(webhookEventFor(event), next, update);
 		await this.notify(actor, event, next, update, data.notify, options);
 		return next;
 	}
@@ -792,6 +799,7 @@ export class IncidentService {
 			}
 			return next;
 		});
+		await this.emitEvent(`${next.kind}.updated_v1`, next, null);
 		return next;
 	}
 
@@ -812,13 +820,35 @@ export class IncidentService {
 			);
 		}
 		const deletedAt = iso(this.ctx.now());
-		await this.mutate(id, (current) => ({
+		const { next } = await this.mutate(id, (current) => ({
 			...current,
 			deletedAt,
 			deletedBy: authorRef(actor),
 			deletedReason: reason,
 			updatedAt: deletedAt,
 		}));
+		await this.webhooks.emit(
+			`${next.kind}.deleted_v1`,
+			(): DeletedEventData => ({ id: next.id, kind: next.kind, deletedAt }),
+		);
+	}
+
+	/** Records the webhook event of a change. The data is built only when an endpoint wants it. */
+	private async emitEvent(
+		type: WebhookEventType,
+		incident: Incident,
+		update: IncidentUpdate | null,
+	): Promise<void> {
+		await this.webhooks.emit(type, async () =>
+			incidentEventData({
+				incident,
+				update,
+				services: await this.affectedServices(incident),
+				regions: await this.regions.list(),
+				settings: await this.settings.get(),
+				siteUrl: this.ctx.config.siteUrl,
+			}),
+		);
 	}
 
 	private assertCanNotify(actor: Actor, notify: boolean | undefined): void {

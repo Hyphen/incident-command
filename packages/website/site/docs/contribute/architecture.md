@@ -5,7 +5,7 @@ description: The layout of the Incident Command code, the path of a request to t
 order: 1
 ---
 
-This page is for contributors. It shows the layout of the code in `packages/app` and the path of a request through it. The [Introduction](/docs/#how-it-works) gives the diagram of the parts. To set up the repository and run the checks, read [CONTRIBUTING.md](https://github.com/jaredwray/incident-command/blob/main/CONTRIBUTING.md).
+This page is for contributors. It shows the layout of the code in `packages/app` and the path of a request through it. The [Introduction](/docs/#how-it-works) gives the diagram of the parts. To set up the repository and run the checks, read [CONTRIBUTING.md](https://github.com/Hyphen/incident-command/blob/main/CONTRIBUTING.md).
 
 ## Code layout
 
@@ -18,6 +18,7 @@ The paths are relative to `packages/app/src`.
 | `lib/services`       | The business logic. Each service checks the permissions of the actor before it reads or writes data.                            |
 | `lib/mcp`            | The MCP server, its tools, the HTTP handler and the OAuth logic.                                                                |
 | `lib/notifications`  | The notifier, the templates, the webhook and SendGrid providers, and the notification queue.                                    |
+| `lib/alerts`         | The inbound email adapters for SendGrid, Resend and Amazon SES, the SNS signature check and the MIME parser.                    |
 | `lib/config.ts`      | The environment variables, parsed with zod.                                                                                     |
 | `lib/app.ts`         | `getApp()`: it connects the configuration, the store, the notifier and the services one time for each process.                  |
 | `app`                | The Next.js pages, route handlers and server actions. They are thin and call the services.                                      |

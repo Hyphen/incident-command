@@ -73,7 +73,7 @@ Each page is a Markdown file in `packages/website/site/docs/<section>/`. The fro
 
 A maintainer publishes a GitHub release with a tag such as `v1.2.3`. These workflows then run:
 
-- `release-docker.yml` builds the image from the tag, runs a smoke test and pushes `jaredwray/incident-command` to Docker Hub. It needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets in the `docker-hub` environment.
+- `release-docker.yml` builds the image from the tag, runs a smoke test and pushes `hyphenai/incident-command` to Docker Hub. It logs in with a Docker OIDC connection of the `hyphenai` Docker organization. It needs the `DOCKERHUB_OIDC_CONNECTIONID` variable in the `docker-hub` environment. The connection ruleset allows only the subject claim of the `docker-hub` environment, with Image Push on `hyphenai/incident-command`.
 - `release.yaml` deploys the documentation site, so the changelog shows the release. To deploy the site again without a release, run the workflow from the Actions tab. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in the `website` environment.
 - `deploy-production.yml` deploys the release to <https://status.hyphen.ai>. See [Production deploy](#production-deploy).
 

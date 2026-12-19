@@ -2,7 +2,7 @@
 title: REST API
 navTitle: REST API
 description: Read the status in JSON, and list, add and change subscribers with the Incident Command REST API. The page includes curl examples and a status badge.
-order: 4
+order: 5
 ---
 
 This page tells how to use the REST API of an Incident Command server. The [API reference](/api/) gives each schema in full. Each server also serves the same OpenAPI document at `/api/v1/openapi.json`.

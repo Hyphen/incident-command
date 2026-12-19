@@ -93,6 +93,21 @@ export class MemoryStore implements DocumentStore {
 		return structuredClone(doc);
 	}
 
+	/**
+	 * Inserts a document when the collection is empty.
+	 * The size check and the insert have no await between them.
+	 * Two calls in this process cannot both pass the check.
+	 */
+	async insertIfEmpty<C extends CollectionName>(
+		collection: C,
+		doc: Doc<C>,
+	): Promise<Doc<C>> {
+		if (this.table(collection).size > 0) {
+			throw new ConflictError(`A ${collection} record already exists`);
+		}
+		return this.insert(collection, doc);
+	}
+
 	async update<C extends CollectionName>(
 		collection: C,
 		doc: Doc<C>,

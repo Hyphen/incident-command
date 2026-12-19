@@ -5,6 +5,8 @@ description: The events, the JSON payload and the HMAC-SHA256 signature of Incid
 order: 3
 ---
 
+This page is about webhook subscribers. For the signed events that an admin sends to their own tools, see [Event webhooks](/docs/reference/event-webhooks/).
+
 A webhook subscriber gets an HTTP `POST` with a JSON body for each notification. The `text` and `content` fields hold a short summary, so Slack and Discord show the message without changes. An integration can read the structured fields.
 
 ## Events

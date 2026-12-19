@@ -720,3 +720,319 @@ export interface NotificationDraft {
 	createdAt: string;
 	updatedAt: string;
 }
+
+/**
+ * The event types that a webhook endpoint can receive. The name has the
+ * resource, the change, and the version of the payload.
+ */
+export const WEBHOOK_EVENT_TYPES = [
+	"incident.created_v1",
+	"incident.updated_v1",
+	"incident.resolved_v1",
+	"incident.deleted_v1",
+	"maintenance.scheduled_v1",
+	"maintenance.updated_v1",
+	"maintenance.completed_v1",
+	"maintenance.deleted_v1",
+	"service.status_changed_v1",
+	"alert.fired_v1",
+	"alert.resolved_v1",
+] as const;
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+
+/** The event of a test delivery. An endpoint cannot select it. */
+export const WEBHOOK_TEST_EVENT = "webhook.test_v1";
+export type WebhookDeliveryEvent = WebhookEventType | typeof WEBHOOK_TEST_EVENT;
+
+export type WebhookDeliveryState =
+	| "pending"
+	| "sending"
+	| "succeeded"
+	| "failed";
+
+/** The cause of a failed webhook attempt. */
+export type WebhookFailure =
+	| "status"
+	| "timeout"
+	| "network"
+	| "private_address"
+	| "secret"
+	| "interrupted"
+	| "endpoint_disabled";
+
+/**
+ * A URL that an admin registers to get signed events. The secret signs each
+ * request. The store keeps it encrypted.
+ */
+export interface WebhookEndpoint {
+	id: string;
+	url: string;
+	description?: string;
+	eventTypes: WebhookEventType[];
+	enabled: boolean;
+	/** Set when the server disabled the endpoint after failures. */
+	disabledReason?: "failures";
+	disabledAt?: string;
+	/** The signing secret, encrypted. */
+	secret: string;
+	/** The secret before the last rotation, encrypted. It also signs until it expires. */
+	previousSecret?: string;
+	previousSecretExpiresAt?: string;
+	/** The first failed attempt after the last successful attempt. */
+	failingSince?: string;
+	lastSuccessAt?: string;
+	lastFailureAt?: string;
+	/** Incremented when a person changes the endpoint. The form sends it back. */
+	revision: number;
+	/** Incremented on every write; used for optimistic concurrency. */
+	version: number;
+	createdBy: AuthorRef;
+	createdAt: string;
+	updatedAt: string;
+}
+
+/** An endpoint without its secrets, safe to show in the portal. */
+export type PublicWebhookEndpoint = Omit<
+	WebhookEndpoint,
+	"secret" | "previousSecret" | "version"
+>;
+
+/** One event for one endpoint, with each attempt to send it. */
+export interface WebhookDelivery {
+	/** Also the `webhook-id` header. It stays the same on each attempt. */
+	id: string;
+	endpointId: string;
+	eventType: WebhookDeliveryEvent;
+	/** The exact JSON body that the server signs and sends. */
+	body: string;
+	state: WebhookDeliveryState;
+	/** `auto` retries a failed attempt. `once` is a test or a manual retry. */
+	schedule: "auto" | "once";
+	attempts: number;
+	/** The time of the next attempt. Set only while the state is `pending`. */
+	nextAttemptAt?: string;
+	lastAttemptAt?: string;
+	responseStatus?: number;
+	error?: WebhookFailure;
+	createdAt: string;
+	updatedAt: string;
+}
+
+/** The email providers that can send inbound email to the alert route. */
+export const INBOUND_PROVIDERS = ["sendgrid", "resend", "ses"] as const;
+export type InboundProvider = (typeof INBOUND_PROVIDERS)[number];
+
+export const ALERT_STATUSES = ["firing", "resolved"] as const;
+export type AlertStatus = (typeof ALERT_STATUSES)[number];
+
+/** In order: the most urgent first. */
+export const ALERT_PRIORITIES = ["critical", "high", "medium", "low"] as const;
+export type AlertPriority = (typeof ALERT_PRIORITIES)[number];
+
+/** What a new alert of a source does. */
+export const ALERT_ROUTES = ["none", "draft", "incident"] as const;
+export type AlertRoute = (typeof ALERT_ROUTES)[number];
+
+/** The cause of a refused inbound request. It never holds request text. */
+export type InboundRejection =
+	| "signature"
+	| "timestamp"
+	| "topic"
+	| "certificate"
+	| "format"
+	| "too_large"
+	| "content_fetch"
+	| "credentials";
+
+/** One connection to an email provider that receives mail for one domain. */
+export interface AlertIntegration {
+	id: string;
+	provider: InboundProvider;
+	name: string;
+	/** The domain of the source addresses, in lower case. */
+	domain: string;
+	enabled: boolean;
+	/** The SHA-256 hash of the key in the route URL. */
+	urlKeyHash: string;
+	/** Values that are not secret: `publicKey` (SendGrid) and `topicArn` (SES). */
+	options: Record<string, string>;
+	/** Values encrypted with SecretBox: `apiKey` and `signingSecret` (Resend). */
+	secrets: Record<string, string>;
+	/** SES only: the time when the server confirmed the SNS subscription. */
+	confirmedAt?: string;
+	lastReceivedAt?: string;
+	lastRejectedAt?: string;
+	lastRejection?: InboundRejection;
+	/** Incremented when a person changes the integration. The form sends it back. */
+	revision: number;
+	/** Incremented on every write; used for optimistic concurrency. */
+	version: number;
+	createdBy: AuthorRef;
+	createdAt: string;
+	updatedAt: string;
+}
+
+/** An integration without its secrets, safe to show in the portal. */
+export type PublicAlertIntegration = Omit<
+	AlertIntegration,
+	"urlKeyHash" | "secrets" | "version"
+> & {
+	/** The names of the secrets that the integration holds. */
+	savedSecrets: string[];
+	/** False when a stored secret does not decrypt with the current key. */
+	credentialsReadable: boolean;
+};
+
+export type AlertDedupRule =
+	| { mode: "message" }
+	| { mode: "subject" }
+	| { mode: "source" }
+	| {
+			mode: "extract";
+			field: "subject" | "text";
+			after: string;
+			until?: string;
+	  };
+
+export interface AlertResolveRule {
+	field: "subject" | "text";
+	match: "contains" | "starts_with";
+	values: string[];
+}
+
+export interface AlertPriorityRule {
+	priority: AlertPriority;
+	field: "subject" | "text";
+	contains: string[];
+}
+
+/** Declarative rules that turn an email into an alert. */
+export interface AlertRules {
+	dedup: AlertDedupRule;
+	/** Text that the server removes from the subject before it makes the key. */
+	strip: string[];
+	/** An email that matches resolves the firing alert with the same key. */
+	resolve?: AlertResolveRule;
+	/** The first rule that matches gives the priority. */
+	priority: AlertPriorityRule[];
+}
+
+/** An address that turns each email into an alert. */
+export interface AlertSource {
+	id: string;
+	name: string;
+	integrationId: string;
+	/** The local part of the address. Lower case letters and digits. Unique. */
+	addressToken: string;
+	enabled: boolean;
+	defaultPriority: AlertPriority;
+	serviceId?: string;
+	/** The regions of the service for a draft or an incident. */
+	regionIds?: string[];
+	rules: AlertRules;
+	route: AlertRoute;
+	/** `incident` route only: the public text. Email text is never public. */
+	publicTitle?: string;
+	publicMessage?: string;
+	/** `incident` route only. */
+	notifySubscribers?: boolean;
+	/**
+	 * The open draft or incident that the alerts of this source made. Between
+	 * the claim and the creation, only `alertId` and `claimedAt` are set.
+	 */
+	routing?: {
+		alertId: string;
+		claimedAt: string;
+		draftId?: string;
+		incidentId?: string;
+	};
+	/** The last time the server dropped emails of this source, and why. */
+	throttledAt?: string;
+	throttledReason?: "rate" | "open_limit";
+	revision: number;
+	version: number;
+	createdBy: AuthorRef;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export type PublicAlertSource = Omit<AlertSource, "version"> & {
+	address: string;
+	provider: InboundProvider;
+};
+
+/** A problem that a monitor reported by email. */
+export interface Alert {
+	id: string;
+	sourceId: string;
+	/** A copy, so the list shows the name after a person deletes the source. */
+	sourceName: string;
+	provider: InboundProvider;
+	title: string;
+	description: string;
+	status: AlertStatus;
+	priority: AlertPriority;
+	serviceId?: string;
+	dedupKey: string;
+	/** `<sourceId>:<hash of dedupKey>` while firing, `resolved:<id>` after. Unique. */
+	openKey: string;
+	incidentId?: string;
+	draftId?: string;
+	/** Set when the server could not create the draft or the incident. */
+	routingError?: string;
+	firstSeenAt: string;
+	lastSeenAt: string;
+	eventCount: number;
+	lastEventId: string;
+	resolvedAt?: string;
+	resolvedBy?: AuthorRef;
+	version: number;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export type AlertEventOutcome =
+	| "received"
+	| "fired"
+	| "deduplicated"
+	| "resolved"
+	| "no_match"
+	| "dropped";
+
+/** One email for one source. A provider retry gets the same id. */
+export interface AlertEvent {
+	id: string;
+	integrationId: string;
+	sourceId: string;
+	alertId?: string;
+	outcome: AlertEventOutcome;
+	/** The provider reference of the message: the Resend email id or the SES message id. */
+	providerRef?: string;
+	messageId?: string;
+	from: string;
+	subject: string;
+	/** Plain text only. */
+	text: string;
+	attachmentCount: number;
+	receivedAt: string;
+	createdAt: string;
+	updatedAt: string;
+}
+
+/** An inbound email after a provider adapter verified and normalized it. */
+export interface InboundEmail {
+	provider: InboundProvider;
+	/** A stable key for this provider delivery. A provider retry has the same key. */
+	deliveryKey: string;
+	providerRef?: string;
+	/** The Message-ID header without `<` and `>`. */
+	messageId?: string;
+	/** Envelope recipients first, then To and Cc. Lower case. */
+	recipients: string[];
+	from: string;
+	subject: string;
+	/** Plain text only. */
+	text: string;
+	receivedAt: string;
+	attachmentCount: number;
+}

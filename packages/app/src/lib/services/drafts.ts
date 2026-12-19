@@ -29,6 +29,14 @@ import {
 } from "./incidents";
 
 /** The portal path where a person reviews a notification draft. */
+/** The id of the draft that one actor makes for one request id. A retry gets the same id. */
+export function requestDraftId(
+	actor: Pick<Actor, "type" | "id">,
+	requestId: string,
+): string {
+	return `drf_${sha256(JSON.stringify([actor.type, actor.id, requestId]))}`;
+}
+
 export function draftPath(id: string): string {
 	return `/manage/drafts/${encodeURIComponent(id)}`;
 }
@@ -151,9 +159,7 @@ export class DraftService {
 	): Promise<NotificationDraft> {
 		requirePermission(actor, "drafts.write");
 		const { requestId, incidentId, ...fields } = input;
-		const id = requestId
-			? `drf_${sha256(JSON.stringify([actor.type, actor.id, requestId]))}`
-			: createId("drf");
+		const id = requestId ? requestDraftId(actor, requestId) : createId("drf");
 		if (requestId) {
 			const existing = await this.ctx.store.get("notification_drafts", id, {
 				consistent: true,

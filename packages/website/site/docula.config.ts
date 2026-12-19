@@ -4,11 +4,11 @@ import type { DoculaOptions } from "docula";
 // Build it from packages/website: docula resolves the paths against the
 // working directory. `pnpm website:build` at the repository root does this.
 
-const repository = "https://github.com/jaredwray/incident-command";
+const repository = "https://github.com/Hyphen/incident-command";
 
 export const options: Partial<DoculaOptions> = {
 	template: "modern",
-	githubPath: "jaredwray/incident-command",
+	githubPath: "Hyphen/incident-command",
 	siteTitle: "Incident Command",
 	siteDescription:
 		"Agent-based incident command. Status page, notifications and MCP in one open source server.",
@@ -29,7 +29,7 @@ export const options: Partial<DoculaOptions> = {
 		{ label: "Live example", url: "https://dev.incident-command.org" },
 		{
 			label: "Docker Hub",
-			url: "https://hub.docker.com/r/jaredwray/incident-command",
+			url: "https://hub.docker.com/r/hyphenai/incident-command",
 		},
 		{ label: "Contribute", url: `${repository}/blob/main/CONTRIBUTING.md` },
 	],

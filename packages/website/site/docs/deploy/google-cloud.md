@@ -27,14 +27,14 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
 Cloud Run can deploy public images from Docker Hub directly. Replace `<version>` with a release version, for example `1.2.3`:
 
 ```text
-docker.io/jaredwray/incident-command:<version>
+docker.io/hyphenai/incident-command:<version>
 ```
 
 Cloud Run keeps a Docker Hub image in its cache for up to one hour. Google recommends Docker Hub only for popular images, and an [Artifact Registry remote repository](https://docs.cloud.google.com/artifact-registry/docs/repositories/remote-repo) for higher availability.
 
 ### Build from source
 
-`gcloud run deploy --source .` builds the root `Dockerfile` with Cloud Build. [`deploy/gcp/cloudbuild.yaml`](https://github.com/jaredwray/incident-command/blob/main/deploy/gcp/cloudbuild.yaml) builds the image, pushes it to Artifact Registry and deploys it. These builds do not set `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`. See [Select the image](/docs/deploy/choose-a-platform/#select-the-image).
+`gcloud run deploy --source .` builds the root `Dockerfile` with Cloud Build. [`deploy/gcp/cloudbuild.yaml`](https://github.com/Hyphen/incident-command/blob/main/deploy/gcp/cloudbuild.yaml) builds the image, pushes it to Artifact Registry and deploys it. These builds do not set `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`. See [Select the image](/docs/deploy/choose-a-platform/#select-the-image).
 
 ## Create the database
 
@@ -91,7 +91,7 @@ For email through Amazon SES, set `EMAIL_FROM` and `AWS_SES_REGION`. Keep `AWS_A
 
 ```bash
 gcloud run deploy incident-command \
-  --image=docker.io/jaredwray/incident-command:<version> \
+  --image=docker.io/hyphenai/incident-command:<version> \
   --region=$REGION \
   --allow-unauthenticated \
   --port=3000 \
@@ -123,7 +123,7 @@ Deploy the new version:
 
 ```bash
 gcloud run deploy incident-command \
-  --image=docker.io/jaredwray/incident-command:<new-version> \
+  --image=docker.io/hyphenai/incident-command:<new-version> \
   --region=$REGION
 ```
 

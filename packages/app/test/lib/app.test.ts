@@ -1,9 +1,11 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createApp, getApp, setApp } from "@/lib/app";
 import { loadConfig } from "@/lib/config";
 import { CachedStore } from "@/lib/store/cached";
 import { createBaseStore, createStore } from "@/lib/store/factory";
 import { MemoryStore } from "@/lib/store/memory";
-import { FakeNotifier } from "../helpers";
+import { ADMIN, FakeNotifier } from "../helpers";
 
 vi.mock("@/lib/store/postgres", () => ({
 	PostgresStore: class {
@@ -113,5 +115,50 @@ describe("app container", () => {
 		});
 		setApp(injected);
 		await expect(getApp()).resolves.toBe(injected);
+	});
+});
+
+describe("event webhooks", () => {
+	it("posts a signed event with the default sender", async () => {
+		const received: { headers: Record<string, unknown>; body: string }[] = [];
+		const server = createServer((request, response) => {
+			let body = "";
+			request.on("data", (chunk) => {
+				body += chunk;
+			});
+			request.on("end", () => {
+				received.push({ headers: request.headers, body });
+				response.statusCode = 204;
+				response.end();
+			});
+		});
+		await new Promise<void>((resolve) =>
+			server.listen(0, "127.0.0.1", resolve),
+		);
+		try {
+			const { port } = server.address() as AddressInfo;
+			const app = await createApp({
+				config: loadConfig({ ENCRYPTION_KEY: "k".repeat(32) }),
+				notifier: new FakeNotifier(),
+			});
+			await app.services.notificationSettings.updateChannel(ADMIN, "webhook", {
+				allowPrivateNetworks: true,
+			});
+			const { endpoint } = await app.services.webhooks.create(ADMIN, {
+				url: `http://127.0.0.1:${port}/hook`,
+				eventTypes: ["incident.created_v1"],
+			});
+			const delivery = await app.services.webhooks.sendTest(ADMIN, endpoint.id);
+			expect(delivery).toMatchObject({
+				state: "succeeded",
+				responseStatus: 204,
+			});
+			expect(received).toHaveLength(1);
+			expect(received[0]?.body).toBe(delivery.body);
+			expect(received[0]?.headers["webhook-id"]).toBe(delivery.id);
+			expect(received[0]?.headers["webhook-signature"]).toMatch(/^v1,/);
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
 	});
 });

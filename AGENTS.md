@@ -13,6 +13,7 @@
   - `src/lib/services`: business logic and permission checks (`requirePermission`). Pages, server actions and MCP tools call services; they never touch the store directly.
   - `src/lib/mcp`: MCP server (tools are registered per role) and the HTTP handler.
   - `src/lib/notifications`: airhorn notifier, templates, the SendGrid provider and the signed webhook provider. The notifier loads `providers.ts` (airhorn and the AWS and Twilio SDKs) on the first send, because that load takes more than 0.5 s and approximately 85 MiB. A load failure affects only notifications. The qified queue loads `queue-providers.ts` when a provider is saved and when the server starts with a saved provider. A load failure sends the notifications in this process.
+  - `src/lib/alerts`: the inbound email adapters (SendGrid, Resend, Amazon SES through SNS), the SNS signature check and the capped HTTP client. `AlertIngestService` loads an adapter on the first request of its provider. Only `mime.ts` imports `postal-mime`, and the adapters load it with a dynamic `import()`.
   - `src/app`: thin pages and route handlers. `src/app/manage/actions.ts` holds every portal server action. `src/app/manage/(portal)` holds the signed-in pages. Its layout renders the sidebar and its `loading.tsx` renders the placeholder. A page calls `requireMember()`. A server action calls `requireMemberForAction()`, which does not use the session cache.
   - `src/components`: presentational components. Colors come only from theme tokens (`bg-surface`, `text-muted`, `bg-operational`, …), never raw palette classes.
 - **Conventions:** timestamps are ISO strings; ids are prefixed (`inc_`, `cmp_`, …); expected failures throw `AppError` subclasses from `src/lib/errors.ts`; portal actions redirect with flash codes from `src/lib/flash-messages.json` (`?notice=` / `?error=`).
@@ -50,6 +51,7 @@ Never bypass the shims.
 - Keep `~/.safe-chain/shims` first on `PATH`.
 - Run `npm`, `npx`, `pnpm`, and `pnpx` only through the shims. Do not run a different copy by its
   full path.
+- Run `pip`, `pip3`, `pipx`, `uv`, `uvx`, `poetry`, `pdm`, `python -m pip`, and `python3 -m pip` only through the shims.
 - Do not install a package with `curl | sh` or with a package manager that has no shim.
 - If Safe Chain blocks a package, stop. Do not use a different command, path, or package to get the
   same code. Tell the user the package name and the Safe Chain message.

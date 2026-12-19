@@ -1,9 +1,10 @@
-import { verifyPassword } from "@/lib/crypto";
+import { pkceChallenge, verifyPassword } from "@/lib/crypto";
 import type { Actor, Role } from "@/lib/domain/types";
 import {
 	ConflictError,
 	ForbiddenError,
 	NotFoundError,
+	OAuthError,
 	ValidationError,
 } from "@/lib/errors";
 import { memberActor, toPublicMember } from "@/lib/services/members";
@@ -53,6 +54,53 @@ describe("MemberService and SessionService", () => {
 		await expect(
 			guarded.services.members.setup(input, "letmein"),
 		).resolves.toMatchObject({ role: "admin" });
+	});
+
+	it("keeps one admin when two setups overlap", async () => {
+		const guarded = createTestContext({ env: { SETUP_TOKEN: "letmein" } });
+		const first = {
+			email: "a@acme.dev",
+			name: "A",
+			password: "password123",
+		};
+		const second = {
+			email: "b@acme.dev",
+			name: "B",
+			password: "password123",
+		};
+		const results = await Promise.allSettled([
+			guarded.services.members.setup(first, "letmein"),
+			guarded.services.members.setup(second, "letmein"),
+		]);
+		const created = results.filter((result) => result.status === "fulfilled");
+		const rejected = results.filter((result) => result.status === "rejected");
+		expect(created).toHaveLength(1);
+		expect(rejected).toHaveLength(1);
+		const failure = rejected[0];
+		expect(failure?.status === "rejected" && failure.reason).toMatchObject({
+			message: "Setup has already been completed",
+		});
+		expect(await guarded.store.count("members")).toBe(1);
+		const [saved] = await guarded.store.find("members");
+		expect(saved).not.toHaveProperty("setupClaim");
+		await expect(
+			guarded.services.members.setup(
+				{ email: "c@acme.dev", name: "C", password: "password123" },
+				"letmein",
+			),
+		).rejects.toThrow("Setup has already been completed");
+	});
+
+	it("does not report a store failure as a completed setup", async () => {
+		vi.spyOn(t.store, "insertIfEmpty").mockRejectedValue(new Error("disk"));
+		await expect(
+			t.services.members.setup({
+				email: "a@acme.dev",
+				name: "A",
+				password: "password123",
+			}),
+		).rejects.toThrow("disk");
+		expect(await t.store.count("members")).toBe(0);
 	});
 
 	it("invites members with one-time links", async () => {
@@ -324,6 +372,64 @@ describe("MemberService and SessionService", () => {
 			password: "anotherpass1",
 		});
 		await expect(t.services.sessions.resolve(token)).resolves.toBeUndefined();
+	});
+
+	it("ends sessions and OAuth grants when a member changes the password", async () => {
+		const admin = await t.services.members.setup({
+			email: "admin@acme.dev",
+			name: "Admin",
+			password: "password123",
+		});
+		const actor = memberActor(admin);
+		const { token } = await t.services.sessions.create(admin.id);
+		const redirectUri = "http://localhost:33418/callback";
+		const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+		const resource = "https://status.acme.dev/api/mcp";
+		const client = await t.services.oauth.register({
+			client_name: "Claude Code",
+			redirect_uris: [redirectUri],
+		});
+		const url = await t.services.oauth.approve(
+			actor,
+			{
+				response_type: "code",
+				client_id: client.client_id,
+				redirect_uri: redirectUri,
+				code_challenge: pkceChallenge(verifier),
+				code_challenge_method: "S256",
+				state: "state-123",
+				resource,
+			},
+			resource,
+		);
+		const code = new URL(url).searchParams.get("code") ?? "";
+		const tokens = await t.services.oauth.token({
+			grant_type: "authorization_code",
+			client_id: client.client_id,
+			code,
+			redirect_uri: redirectUri,
+			code_verifier: verifier,
+			resource,
+		});
+		await t.services.members.changePassword(
+			actor,
+			"password123",
+			"newpassword1",
+		);
+		await expect(t.services.sessions.resolve(token)).resolves.toBeUndefined();
+		await expect(
+			t.services.oauth.authenticate(tokens.access_token),
+		).resolves.toBeUndefined();
+		const failure = await t.services.oauth
+			.token({
+				grant_type: "refresh_token",
+				client_id: client.client_id,
+				refresh_token: tokens.refresh_token,
+				resource,
+			})
+			.catch((reason: unknown) => reason);
+		expect(failure).toBeInstanceOf(OAuthError);
+		expect((failure as OAuthError).error).toBe("invalid_grant");
 	});
 
 	it("manages session lifecycle", async () => {

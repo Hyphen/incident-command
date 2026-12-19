@@ -8,16 +8,24 @@ import {
 } from "../domain/schemas";
 import type { Actor, Service, ServiceStatus } from "../domain/types";
 import { NotFoundError } from "../errors";
+import type { ServiceStatusEventData } from "../notifications/webhook-events";
 import { iso, parse, requirePermission, type ServiceContext } from "./context";
 import type { SubscriberService } from "./subscribers";
+import type { WebhookService } from "./webhooks";
 
 export class ServiceCatalog {
 	private readonly ctx: ServiceContext;
 	private readonly subscribers: SubscriberService;
+	private readonly webhooks: WebhookService;
 
-	constructor(ctx: ServiceContext, subscribers: SubscriberService) {
+	constructor(
+		ctx: ServiceContext,
+		subscribers: SubscriberService,
+		webhooks: WebhookService,
+	) {
 		this.ctx = ctx;
 		this.subscribers = subscribers;
+		this.webhooks = webhooks;
 	}
 
 	/** All services ordered for display. */
@@ -125,6 +133,21 @@ export class ServiceCatalog {
 			createdAt: now,
 			...(incidentId ? { incidentId } : {}),
 		});
+		await this.webhooks.emit(
+			"service.status_changed_v1",
+			(): ServiceStatusEventData => ({
+				service: {
+					id: next.id,
+					name: next.name,
+					group: next.group ?? null,
+					status,
+					hidden: next.hidden,
+				},
+				previousStatus: service.status,
+				incidentId: incidentId ?? null,
+				changedAt: now,
+			}),
+		);
 		return next;
 	}
 

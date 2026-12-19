@@ -9,7 +9,7 @@ Each GitHub release of Incident Command publishes a container image on Docker Hu
 
 ## Select a version
 
-The image `jaredwray/incident-command` has these tags:
+The image `hyphenai/incident-command` has these tags:
 
 | Tag           | Example  | Moves to                                   |
 | ------------- | -------- | ------------------------------------------ |
@@ -20,7 +20,7 @@ The image `jaredwray/incident-command` has these tags:
 
 A prerelease, such as `1.3.0-rc.1`, gets only its full version tag.
 
-Use the full version tag in production. Then an upgrade occurs only when you change the tag. The [GitHub releases](https://github.com/jaredwray/incident-command/releases) list the changes of each release. This site also shows them in its changelog. A release that needs work from you has an "Upgrade notes" heading.
+Use the full version tag in production. Then an upgrade occurs only when you change the tag. The [GitHub releases](https://github.com/Hyphen/incident-command/releases) list the changes of each release. This site also shows them in its changelog. A release that needs work from you has an "Upgrade notes" heading.
 
 ## Upgrade
 

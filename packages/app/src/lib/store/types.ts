@@ -2,6 +2,10 @@ import type {
 	Agent,
 	AgentActivity,
 	AgentToken,
+	Alert,
+	AlertEvent,
+	AlertIntegration,
+	AlertSource,
 	BrandAsset,
 	Invite,
 	Member,
@@ -20,6 +24,8 @@ import type {
 	Settings,
 	StoredIncident,
 	Subscriber,
+	WebhookDelivery,
+	WebhookEndpoint,
 } from "../domain/types";
 
 /** Every collection the application persists, keyed by name. */
@@ -45,6 +51,12 @@ export interface CollectionMap {
 	notification_queue: NotificationQueueSettings;
 	notification_jobs: NotificationJob;
 	notification_deliveries: NotificationDelivery;
+	webhook_endpoints: WebhookEndpoint;
+	webhook_deliveries: WebhookDelivery;
+	alert_integrations: AlertIntegration;
+	alert_sources: AlertSource;
+	alerts: Alert;
+	alert_events: AlertEvent;
 }
 
 export type CollectionName = keyof CollectionMap;
@@ -72,12 +84,24 @@ export const COLLECTIONS: readonly CollectionName[] = [
 	"notification_queue",
 	"notification_jobs",
 	"notification_deliveries",
+	"webhook_endpoints",
+	"webhook_deliveries",
+	"alert_integrations",
+	"alert_sources",
+	"alerts",
+	"alert_events",
 ];
 
 export interface IndexDefinition {
 	field: string;
 	unique?: boolean;
 }
+
+/**
+ * Field that marks the first document in a collection.
+ * Readers omit this field. A unique index allows one marked document.
+ */
+export const BOOTSTRAP_FIELD = "setupClaim";
 
 /**
  * Secondary indexes each adapter should create. Unique indexes are also
@@ -125,6 +149,32 @@ export const INDEXES: Record<CollectionName, readonly IndexDefinition[]> = {
 		{ field: "createdAt" },
 	],
 	notification_deliveries: [{ field: "jobId" }, { field: "createdAt" }],
+	webhook_endpoints: [{ field: "createdAt" }],
+	webhook_deliveries: [
+		{ field: "endpointId" },
+		{ field: "state" },
+		{ field: "nextAttemptAt" },
+		{ field: "createdAt" },
+	],
+	alert_integrations: [{ field: "createdAt" }],
+	alert_sources: [
+		{ field: "addressToken", unique: true },
+		{ field: "integrationId" },
+		{ field: "createdAt" },
+	],
+	alerts: [
+		{ field: "openKey", unique: true },
+		{ field: "sourceId" },
+		{ field: "status" },
+		{ field: "createdAt" },
+		{ field: "incidentId" },
+		{ field: "resolvedAt" },
+	],
+	alert_events: [
+		{ field: "alertId" },
+		{ field: "sourceId" },
+		{ field: "createdAt" },
+	],
 };
 
 export type Scalar = string | number | boolean | null;
@@ -197,6 +247,15 @@ export interface DocumentStore {
 	): Promise<number>;
 	/** Inserts a new document. Throws `ConflictError` on duplicate id or unique field. */
 	insert<C extends CollectionName>(collection: C, doc: Doc<C>): Promise<Doc<C>>;
+	/**
+	 * Inserts a document when the collection is empty.
+	 * Throws `ConflictError` when the collection has a document.
+	 * Two overlapping calls insert one document.
+	 */
+	insertIfEmpty<C extends CollectionName>(
+		collection: C,
+		doc: Doc<C>,
+	): Promise<Doc<C>>;
 	/**
 	 * Replaces an existing document by id. Resolves `undefined` when it does
 	 * not exist or does not match `options.where`.

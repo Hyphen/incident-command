@@ -1,6 +1,6 @@
 {
 	"name": "@incident-command/website",
-	"version": "0.1.0",
+	"version": "0.1.2",
 	"description": "The Incident Command documentation site (https://incident-command.org), built with docula.",
 	"private": true,
 	"type": "module",
@@ -8,7 +8,7 @@
 	"author": "Jared Wray <me@jaredwray.com>",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/jaredwray/incident-command.git",
+		"url": "https://github.com/Hyphen/incident-command.git",
 		"directory": "packages/website"
 	},
 	"engines": {

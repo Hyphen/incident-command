@@ -14,10 +14,13 @@
 
 ## Try it in one command
 
-Replace `<version>` with a release version from [Docker Hub](https://hub.docker.com/r/jaredwray/incident-command/tags):
+The tag `latest` is the latest release. Use a setup token of at least 32 characters. The example token has 32 characters.
 
 ```bash
-docker run --rm -p 3000:3000 -e SEED_DEMO=true -e SETUP_TOKEN=change-me jaredwray/incident-command:<version>
+docker run --rm -p 3000:3000 \
+  -e SEED_DEMO=true \
+  -e SETUP_TOKEN=change-me-with-a-32-length-token \
+  hyphenai/incident-command:latest
 ```
 
 Open http://localhost:3000 for the status page and http://localhost:3000/manage/setup to create the first admin. The [quick start](/docs/getting-started/quick-start/) gives more ways to run it.
@@ -41,4 +44,4 @@ See a live example at [dev.incident-command.org](https://dev.incident-command.or
 
 ## Open source
 
-Incident Command is MIT licensed. The source code is on [GitHub](https://github.com/jaredwray/incident-command). Read the [contribution guide](https://github.com/jaredwray/incident-command/blob/main/CONTRIBUTING.md) to help.
+Incident Command is MIT licensed. The source code is on [GitHub](https://github.com/Hyphen/incident-command). Read the [contribution guide](https://github.com/Hyphen/incident-command/blob/main/CONTRIBUTING.md) to help.

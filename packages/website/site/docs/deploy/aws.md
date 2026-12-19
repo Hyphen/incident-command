@@ -9,12 +9,10 @@ This guide runs the app on Amazon ECS Fargate, or on AWS App Runner for current 
 
 > AWS App Runner is closed to new customers. Current customers can continue to use it and create new services. For new customers, AWS recommends [Amazon ECS Express Mode](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html). This guide gives the full steps for ECS Fargate.
 
-The repository has these files for this guide:
+The repository has two files for this guide:
 
-- [`deploy/aws/iam-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/iam-policy.json): the SES and Secrets Manager permissions.
-- [`deploy/aws/ecs-task-definition.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/ecs-task-definition.json): the ECS task definition.
-- [`deploy/aws/github-deploy-trust-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/github-deploy-trust-policy.json): the trust policy of a role for a deploy from GitHub Actions.
-- [`deploy/aws/github-deploy-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/github-deploy-policy.json): the permissions of that role.
+- [`deploy/aws/iam-policy.json`](https://github.com/Hyphen/incident-command/blob/main/deploy/aws/iam-policy.json): the SES and Secrets Manager permissions.
+- [`deploy/aws/ecs-task-definition.json`](https://github.com/Hyphen/incident-command/blob/main/deploy/aws/ecs-task-definition.json): the ECS task definition.
 
 ## Before you start
 
@@ -38,7 +36,7 @@ Replace `<version>` with a release version, for example `1.2.3`, in the commands
 ECS can pull public images from Docker Hub. In the task definition, set the `image` of the `app` container:
 
 ```json
-"image": "jaredwray/incident-command:<version>"
+"image": "hyphenai/incident-command:<version>"
 ```
 
 A Fargate task needs a route to the internet to pull the image. In a private subnet, a NAT gateway gives this route.
@@ -50,8 +48,8 @@ App Runner pulls images only from Amazon ECR and Amazon ECR Public. Copy the Doc
 ```bash
 aws ecr create-repository --repository-name incident-command
 aws ecr get-login-password | docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
-docker pull --platform linux/amd64 jaredwray/incident-command:<version>
-docker tag jaredwray/incident-command:<version> $REPO:<version>
+docker pull --platform linux/amd64 hyphenai/incident-command:<version>
+docker tag hyphenai/incident-command:<version> $REPO:<version>
 docker push $REPO:<version>
 ```
 
@@ -124,7 +122,7 @@ aws sesv2 create-email-identity --email-identity example.com   # then add the DK
 ```
 
 - Set `EMAIL_FROM` (an address on the verified domain) and `AWS_SES_REGION`. `AWS_SES_REGION` also selects SES automatically. With only `AWS_REGION`, you must also set `EMAIL_PROVIDER=ses`.
-- Do not set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The SDK then uses the IAM role of the service. The role needs `ses:SendEmail` ([`iam-policy.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/iam-policy.json)).
+- Do not set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The SDK then uses the IAM role of the service. The role needs `ses:SendEmail` ([`iam-policy.json`](https://github.com/Hyphen/incident-command/blob/main/deploy/aws/iam-policy.json)).
 - For text messages through Amazon SNS with the IAM role, give the role `sns:Publish`. Then add an Amazon SNS provider without keys in **Settings → Notifications**.
 - A new SES account is in the sandbox and can send only to verified addresses. Request production access in the SES console.
 
@@ -151,7 +149,7 @@ aws iam put-role-policy --role-name incident-command-ecs-task \
   --policy-name incident-command --policy-document file://deploy/aws/iam-policy.json
 ```
 
-Edit [`deploy/aws/ecs-task-definition.json`](https://github.com/jaredwray/incident-command/blob/main/deploy/aws/ecs-task-definition.json):
+Edit [`deploy/aws/ecs-task-definition.json`](https://github.com/Hyphen/incident-command/blob/main/deploy/aws/ecs-task-definition.json):
 
 1. Replace `<version>` in `image` with a release version, or set `image` to your ECR image.
 2. Replace `ACCOUNT_ID` and `REGION`.
@@ -171,11 +169,8 @@ TG_ARN=$(aws elbv2 create-target-group --name incident-command --protocol HTTP -
 aws ecs create-service --cluster incident-command --service-name incident-command \
   --task-definition incident-command --desired-count 1 --launch-type FARGATE \
   --network-configuration 'awsvpcConfiguration={subnets=[subnet-AAA,subnet-BBB],securityGroups=[sg-APP],assignPublicIp=DISABLED}' \
-  --load-balancers targetGroupArn=$TG_ARN,containerName=app,containerPort=3000 \
-  --deployment-configuration 'deploymentCircuitBreaker={enable=true,rollback=true}'
+  --load-balancers targetGroupArn=$TG_ARN,containerName=app,containerPort=3000
 ```
-
-The deployment circuit breaker stops a deployment whose tasks do not start. Then ECS starts the previous revision again.
 
 ### App Runner
 

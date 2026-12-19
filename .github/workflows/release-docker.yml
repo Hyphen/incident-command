@@ -1,6 +1,6 @@
 name: release-docker
 
-# Publishes the app image to Docker Hub as jaredwray/incident-command for each
+# Publishes the app image to Docker Hub as hyphenai/incident-command for each
 # published GitHub release. To try again after a failure, use "Re-run jobs" on
 # the run. A new run of the same release pushes the same tags.
 #
@@ -11,13 +11,22 @@ name: release-docker
 # A prerelease version, such as v1.3.0-rc.1, gets only 1.3.0-rc.1. A release
 # that is marked as a prerelease on GitHub also gets only its version tag.
 #
-# The "docker-hub" GitHub environment holds the Docker Hub credentials:
-#   DOCKERHUB_USERNAME  secret: the Docker Hub user that pushes the image
-#   DOCKERHUB_TOKEN     secret: a Docker Hub access token with write access to
-#                       the jaredwray/incident-command repository
+# The job logs in to Docker Hub with a Docker OIDC connection. It keeps no
+# Docker Hub password or token. GitHub gives the job a short-lived ID token,
+# and docker/login-action exchanges it for a short-lived Docker Hub token.
 #
-# The job uses the Docker CLI and Buildx of the runner, not third-party
-# actions, so the Actions allowlist does not change.
+# The "docker-hub" GitHub environment holds one variable (not a secret):
+#   DOCKERHUB_OIDC_CONNECTIONID  the ID of the OIDC connection of the hyphenai
+#                                Docker organization
+#
+# The OIDC connection in Docker Hub has one ruleset:
+#   Subject claim  the "sub" claim of this job. The job uses the "docker-hub"
+#                  environment, so the claim ends in ":environment:docker-hub".
+#   Resources      hyphenai/incident-command only
+#   Scopes         Image Push
+#
+# The job uses the Docker CLI and Buildx of the runner. The only third-party
+# action is docker/login-action, which must be on the Actions allowlist.
 #
 # Platforms: linux/amd64 only. qrbit (the QR code for two-factor setup) has
 # no linux-arm64 binary, so the two-factor pages fail on arm64. Add
@@ -47,11 +56,12 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read # checkout, and read the latest release
+      id-token: write # the GitHub ID token for the Docker Hub OIDC login
     environment:
       name: docker-hub
-      url: https://hub.docker.com/r/jaredwray/incident-command
+      url: https://hub.docker.com/r/hyphenai/incident-command
     env:
-      IMAGE: docker.io/jaredwray/incident-command
+      IMAGE: docker.io/hyphenai/incident-command
       PLATFORMS: linux/amd64
     steps:
       - name: Check the release tag
@@ -122,11 +132,30 @@ jobs:
       - name: Smoke test the image
         run: sh scripts/smoke-test-image.sh incident-command:smoke-test
 
-      - name: Log in to Docker Hub
+      # Stop with a clear error if the connection ID is not set. Without it,
+      # the login has no credential.
+      - name: Check the OIDC connection ID
         env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+        run: |
+          if [ -z "$DOCKERHUB_OIDC_CONNECTIONID" ]; then
+            echo "::error::Set the DOCKERHUB_OIDC_CONNECTIONID variable in the docker-hub environment."
+            exit 1
+          fi
+
+      # The username is the Docker organization. The action exchanges the
+      # GitHub ID token for a Docker Hub token, and it logs out at the end of
+      # the job. The token can only push to hyphenai/incident-command. Thus
+      # `scope` gives the token to Buildx for that repository only. Buildx
+      # pulls the base image and the SBOM scanner image without this token.
+      # `scope` needs Buildx 0.31.0 or later.
+      - name: Log in to Docker Hub with OIDC
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        env:
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+        with:
+          username: hyphenai
+          scope: hyphenai/incident-command@push
 
       - name: Push the image to Docker Hub
         env:
@@ -145,7 +174,3 @@ jobs:
             --label "org.opencontainers.image.revision=${REVISION}" \
             --label "org.opencontainers.image.created=${CREATED}" \
             "$@" .
-
-      - name: Log out of Docker Hub
-        if: ${{ always() }}
-        run: docker logout docker.io

@@ -1,6 +1,6 @@
 {
 	"name": "@incident-command/app",
-	"version": "0.1.0",
+	"version": "0.1.2",
 	"description": "Agent-based incident command. Status page, notifications and MCP in one open source server.",
 	"private": true,
 	"type": "module",
@@ -8,7 +8,7 @@
 	"author": "Jared Wray <me@jaredwray.com>",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/jaredwray/incident-command.git",
+		"url": "https://github.com/Hyphen/incident-command.git",
 		"directory": "packages/app"
 	},
 	"engines": {
@@ -35,9 +35,10 @@
 		"@qified/redis": "0.13.2",
 		"airhorn": "^7.2.2",
 		"cacheable": "^2.5.0",
-		"mongodb": "^7.7.0",
+		"mongodb": "^7.8.0",
 		"next": "^16.4.5",
 		"pg": "^8.23.1",
+		"postal-mime": "4.2.1",
 		"qified": "0.13.2",
 		"qrbit": "^3.1.4",
 		"react": "^19.3.1",

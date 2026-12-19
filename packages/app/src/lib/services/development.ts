@@ -17,6 +17,8 @@ const INCIDENT_COLLECTIONS = [
 	"notification_jobs",
 	"notification_deliveries",
 	"service_status_changes",
+	"alerts",
+	"alert_events",
 ] as const satisfies readonly CollectionName[];
 
 /** Tools for a development server (`NODE_ENV` or `DEPLOYMENT` is `development`). */

@@ -117,7 +117,8 @@ function namedRegions(
 		.map((region) => ({ id: region.id, name: region.name }));
 }
 
-function publicIncident(
+/** The public JSON of one incident. `visible` holds the service ids that it can show. */
+export function publicIncident(
 	incident: Incident,
 	visible: Set<string>,
 	regions: readonly Region[],

@@ -1,6 +1,6 @@
 {
 	"name": "incident-command",
-	"version": "0.1.0",
+	"version": "0.1.2",
 	"description": "Agent-based incident command. Status page, notifications and MCP in one open source server.",
 	"private": true,
 	"type": "module",
@@ -8,9 +8,9 @@
 	"author": "Jared Wray <me@jaredwray.com>",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/jaredwray/incident-command.git"
+		"url": "https://github.com/Hyphen/incident-command.git"
 	},
-	"packageManager": "pnpm@12.16.1",
+	"packageManager": "pnpm@12.16.1+sha512.091d1dee7927575661b25dab3c2ae31cafc1c54d6b71ed6a6600cf0c1cb10434a447eae14015f1b23e2e6bedeed79df94a932e2164d2832280dce3fb32f656d1",
 	"engines": {
 		"node": ">=24"
 	},

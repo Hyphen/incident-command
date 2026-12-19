@@ -1,6 +1,7 @@
 import pg from "pg";
 import { ConflictError } from "../errors";
 import {
+	BOOTSTRAP_FIELD,
 	COLLECTIONS,
 	type CollectionName,
 	type Condition,
@@ -64,6 +65,8 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PREFIX = /^([A-Za-z_][A-Za-z0-9_]*)?$/;
 const RANGE_OPERATORS = { gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
 const UNIQUE_VIOLATION = "23505";
+/** Readers omit the bootstrap flag. The stored row can still hold it. */
+const READABLE_DATA = `(data - '${BOOTSTRAP_FIELD}')`;
 
 /**
  * Quotes a SQL identifier. Names are lowercased first so quoting yields exactly
@@ -258,7 +261,12 @@ END $$`);
 		query?: Query,
 	): Promise<Doc<C>[]> {
 		const params: unknown[] = [];
-		const sql = compileSelect(this.table(collection), "data", query, params);
+		const sql = compileSelect(
+			this.table(collection),
+			`${READABLE_DATA} AS data`,
+			query,
+			params,
+		);
 		const rows = await this.run(sql, params);
 		return rows.map((row) => row.data as Doc<C>);
 	}
@@ -268,7 +276,7 @@ END $$`);
 		id: string,
 	): Promise<Doc<C> | undefined> {
 		const rows = await this.run(
-			`SELECT data FROM ${this.table(collection)} WHERE id = $1`,
+			`SELECT ${READABLE_DATA} AS data FROM ${this.table(collection)} WHERE id = $1`,
 			[id],
 		);
 		return rows[0]?.data as Doc<C> | undefined;
@@ -298,6 +306,37 @@ END $$`);
 				[doc.id, JSON.stringify(doc)],
 			);
 			return (rows[0] as Row).data as Doc<C>;
+		} catch (error) {
+			throw this.conflict(error, collection);
+		}
+	}
+
+	/**
+	 * Inserts a document when the collection has no other document.
+	 * The row keeps a bootstrap flag. The unique index lets one insert win.
+	 * This method returns the document without that flag.
+	 */
+	async insertIfEmpty<C extends CollectionName>(
+		collection: C,
+		doc: Doc<C>,
+	): Promise<Doc<C>> {
+		const table = this.table(collection);
+		const claim = identifier(`${this.prefix}${collection}_setup_claim`);
+		// This unique index allows one bootstrap flag in the collection.
+		await this.run(
+			`CREATE UNIQUE INDEX IF NOT EXISTS ${claim} ON ${table} ((data->>'${BOOTSTRAP_FIELD}')) WHERE (data->>'${BOOTSTRAP_FIELD}') = 'true'`,
+		);
+		const claimed = { ...doc, [BOOTSTRAP_FIELD]: true };
+		try {
+			await this.run(`INSERT INTO ${table} (id, data) VALUES ($1, $2::jsonb)`, [
+				doc.id,
+				JSON.stringify(claimed),
+			]);
+			if ((await this.count(collection)) > 1) {
+				await this.delete(collection, doc.id);
+				throw new ConflictError(`A ${collection} record already exists`);
+			}
+			return structuredClone(doc);
 		} catch (error) {
 			throw this.conflict(error, collection);
 		}
