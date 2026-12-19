@@ -1,6 +1,6 @@
 name: deploy-production
 
-# Deploys a release of the app to Amazon ECS on Fargate. The ECS service is
+# Deploys a release of the app to Azure Container Apps. The container app is
 # the production instance at https://status.hyphen.ai.
 #
 # The workflow runs for each published GitHub release, and on a manual run
@@ -13,28 +13,31 @@ name: deploy-production
 #                image. It does not restore the data of an earlier version.
 #
 # The workflow does not build the image. release-docker.yml pushes
-# jaredwray/incident-command:<version> to Docker Hub for the same release.
+# hyphenai/incident-command:<version> to Docker Hub for the same release.
 # The "prepare" job waits until Docker Hub has the tag.
 #
-# The "deploy" job reads the task definition of the ECS service. It changes
-# only the image tag of the "app" container and registers a new revision.
-# Then it updates the service, and ECS starts a rolling deployment. All other
-# settings (load balancer, database, environment variables, secrets) stay in
-# AWS. The job does not print the task definition, because the environment
-# values can be private.
+# The "deploy" job reads the container app from the Azure Resource Manager
+# API. It changes only the image tag and gives the revision a new suffix.
+# Azure then makes a new revision. In single revision mode, the previous
+# revision gets the traffic until the new revision is ready. All other
+# settings (domain, database, environment variables, secrets) stay in Azure.
+# The API does not return the secret values. The job does not print the
+# container app, because the environment values can be private.
 #
-# The repository holds no AWS access keys. The job gets an OIDC token from
-# GitHub. AWS STS exchanges the token for temporary credentials of an IAM
-# role. The trust policy of the role accepts only the "production" GitHub
-# environment of this repository.
+# The repository holds no Azure password or client secret. The job gets an
+# OIDC token from GitHub. Microsoft Entra ID exchanges the token for an
+# access token of a managed identity. The federated credential of the
+# identity accepts only the "production" GitHub environment of this
+# repository.
 #
 # The "production" GitHub environment holds these settings:
-#   AWS_ROLE_ARN  secret:   the ARN of the IAM role for the deploy
-#   AWS_REGION    variable: the AWS region of the service, such as us-east-1
-#   ECS_CLUSTER   variable: the name of the ECS cluster
-#   ECS_SERVICE   variable: the name of the ECS service
+#   AZURE_CLIENT_ID        secret:   the client ID of the managed identity
+#   AZURE_TENANT_ID        secret:   the ID of the Microsoft Entra tenant
+#   AZURE_SUBSCRIPTION_ID  secret:   the ID of the Azure subscription
+#   AZURE_RESOURCE_GROUP   variable: the resource group of the container app
+#   AZURE_CONTAINER_APP    variable: the name of the container app
 #
-# The jobs use curl, jq and the AWS CLI of the runner, not third-party
+# The jobs use curl and jq of the runner, not the Azure CLI or third-party
 # actions, so the Actions allowlist does not change.
 # See the "Production deploy" section of CONTRIBUTING.md.
 
@@ -60,7 +63,7 @@ jobs:
     permissions:
       contents: read # read the latest release
     env:
-      IMAGE_REPOSITORY: jaredwray/incident-command
+      IMAGE_REPOSITORY: hyphenai/incident-command
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -135,7 +138,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read # read the latest release
-      id-token: write # get the OIDC token for the AWS role
+      id-token: write # get the OIDC token for the Azure identity
     # One deploy at a time. Do not cancel a deploy that is in progress.
     # The group is on this job only, so a "prepare" job that waits for an
     # image does not stop a manual run.
@@ -178,36 +181,39 @@ jobs:
           fi
           echo "deploy=${deploy}" >> "$GITHUB_OUTPUT"
 
-      # The step keeps the AWS credentials in its shell only. It does not
-      # print the task definition or the answers of the AWS CLI. A deployment
-      # that does not become COMPLETED fails the job.
-      - name: Deploy the version and wait for the deployment
+      # The step keeps the access token in a file that only it can read. It
+      # does not print the container app or the answers of the Azure API. A
+      # revision that does not run fails the job.
+      - name: Deploy the version and wait for the revision
         if: ${{ steps.decide.outputs.deploy == 'true' }}
         env:
-          # The name is not AWS_ROLE_ARN, because the AWS CLI reads that name.
-          ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
-          AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-          ECS_SERVICE: ${{ vars.ECS_SERVICE }}
-          CONTAINER_NAME: app
-          AWS_PAGER: ""
-          AWS_EC2_METADATA_DISABLED: "true"
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
         run: |
-          if [ -z "$ROLE_ARN" ] || [ -z "$AWS_REGION" ] || [ -z "$ECS_CLUSTER" ] || [ -z "$ECS_SERVICE" ]; then
-            echo "::error::Set the AWS_ROLE_ARN secret and the AWS_REGION, ECS_CLUSTER and ECS_SERVICE variables in the production environment."
+          if [ -z "$AZURE_CLIENT_ID" ] || [ -z "$AZURE_TENANT_ID" ] || [ -z "$AZURE_SUBSCRIPTION_ID" ]; then
+            echo "::error::Set the AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID secrets in the production environment."
             exit 1
           fi
-          # Only this user can read the files of the step.
+          if [ -z "$AZURE_RESOURCE_GROUP" ] || [ -z "$AZURE_CONTAINER_APP" ]; then
+            echo "::error::Set the AZURE_RESOURCE_GROUP and AZURE_CONTAINER_APP variables in the production environment."
+            exit 1
+          fi
+          # Only this user can read the files of the step. The step deletes
+          # the files when it stops.
           umask 077
           work="${RUNNER_TEMP}/deploy-production"
           mkdir -p "$work"
+          trap 'rm -rf "$work"' EXIT
 
           # Get the OIDC token of the job. The token goes to a file, so it is
           # not in a command line. jq -j writes no newline after the token.
+          # The audience is api://AzureADTokenExchange.
           curl -sS --fail --retry 3 --max-time 20 \
             -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api%3A%2F%2FAzureADTokenExchange" \
             | jq -j '.value // empty' > "$work/oidc-token" || true
           if [ ! -s "$work/oidc-token" ]; then
             echo "::error::GitHub did not return an OIDC token."
@@ -215,114 +221,147 @@ jobs:
           fi
           echo "::add-mask::$(cat "$work/oidc-token")"
 
-          # Exchange the token for temporary credentials of the IAM role.
-          # The credentials stay valid for one hour.
-          credentials=$(aws sts assume-role-with-web-identity \
-            --role-arn "$ROLE_ARN" \
-            --role-session-name "deploy-production-${GITHUB_RUN_ID}" \
-            --web-identity-token "file://${work}/oidc-token" \
-            --duration-seconds 3600 \
-            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
-            --output text)
-          rm -f "$work/oidc-token"
-          read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN <<< "$credentials"
-          unset credentials
-          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$AWS_SESSION_TOKEN" ]; then
-            echo "::error::AWS STS did not return credentials."
+          # Exchange the OIDC token for an access token of the managed
+          # identity. curl reads the OIDC token from the file.
+          if ! curl --fail-with-body -sS --retry 3 --max-time 30 --output "$work/token.json" \
+            --data-urlencode "client_id=${AZURE_CLIENT_ID}" \
+            --data-urlencode "scope=https://management.azure.com/.default" \
+            --data-urlencode "grant_type=client_credentials" \
+            --data-urlencode "client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer" \
+            --data-urlencode "client_assertion@${work}/oidc-token" \
+            "https://login.microsoftonline.com/${AZURE_TENANT_ID}/oauth2/v2.0/token"; then
+            echo "::error::Microsoft Entra ID did not accept the OIDC token. Examine the federated credential of the managed identity."
+            jq -r '.error_description // empty' "$work/token.json" 2>/dev/null || true
+            rm -f "$work/oidc-token" "$work/token.json"
             exit 1
           fi
-          echo "::add-mask::${AWS_SECRET_ACCESS_KEY}"
-          echo "::add-mask::${AWS_SESSION_TOKEN}"
-          export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+          access_token=$(jq -r '.access_token // empty' "$work/token.json")
+          rm -f "$work/oidc-token" "$work/token.json"
+          if [ -z "$access_token" ]; then
+            echo "::error::Microsoft Entra ID did not return an access token."
+            exit 1
+          fi
+          echo "::add-mask::${access_token}"
+          # curl reads the header from this file, so the access token is not
+          # in a command line.
+          printf 'Authorization: Bearer %s\n' "$access_token" > "$work/auth-header"
+          unset access_token
 
-          # describe_service writes the service to service.json.
-          describe_service() {
-            aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
-              --output json > "$work/service.json"
+          api_version="2025-01-01"
+          app_url="https://management.azure.com/subscriptions/${AZURE_SUBSCRIPTION_ID}/resourceGroups/${AZURE_RESOURCE_GROUP}/providers/Microsoft.App/containerApps/${AZURE_CONTAINER_APP}"
+
+          # arm OUTPUT_FILE URL CURL_ARGUMENTS...
+          # The function writes the answer to the file and prints the HTTP
+          # status. The status is 000 when the request gets no answer.
+          arm() {
+            output="$1"
+            url="$2"
+            shift 2
+            curl -sS --retry 3 --max-time 60 \
+              -H "@${work}/auth-header" \
+              -H "Content-Type: application/json" \
+              --output "$output" --write-out '%{http_code}' \
+              "$@" "${url}?api-version=${api_version}" || true
           }
 
-          describe_service
-          if [ "$(jq -r '.services[0].status // ""' "$work/service.json")" != "ACTIVE" ]; then
-            echo "::error::The ECS cluster has no active service with the name in ECS_SERVICE."
+          # arm_error MESSAGE FILE
+          # The function prints the message and the error text of Azure. Then
+          # it stops the step.
+          arm_error() {
+            echo "::error::$1"
+            jq -r '.error.message // empty' "$2" 2>/dev/null || true
             exit 1
+          }
+
+          status=$(arm "$work/app.json" "$app_url")
+          if [ "$status" != "200" ]; then
+            arm_error "The request for the container app failed (HTTP status: ${status})." "$work/app.json"
           fi
-          breaker=$(jq -r '(.services[0].deploymentConfiguration.deploymentCircuitBreaker // {}) | (.enable == true and .rollback == true)' "$work/service.json")
-          if [ "$breaker" != "true" ]; then
-            echo "::warning::The deployment circuit breaker with rollback is off. A deployment that fails does not go back to the previous revision."
+          if [ "$(jq -r '.properties.configuration.activeRevisionsMode // ""' "$work/app.json")" != "Single" ]; then
+            echo "::warning::The container app is not in single revision mode. The workflow does not change the traffic rules. Make sure that the new revision gets the traffic."
+          fi
+          if [ "$(jq -r '(.properties.template.scale.minReplicas // 0) >= 1' "$work/app.json")" != "true" ]; then
+            echo "::warning::The minimum number of replicas is 0. Set it to 1. With no replicas, the job cannot see that the new revision runs."
           fi
 
-          current_arn=$(jq -r '.services[0].taskDefinition // ""' "$work/service.json")
-          aws ecs describe-task-definition --task-definition "$current_arn" \
-            --query taskDefinition --output json > "$work/current.json"
-          current_image=$(jq -r --arg name "$CONTAINER_NAME" \
-            '[.containerDefinitions[] | select(.name == $name) | .image] | first // ""' "$work/current.json")
           # The image must be an incident-command repository with a tag. The
           # job keeps the registry and the repository, and changes the tag.
-          pattern='^(.+/)?incident-command:([^:/@]+)$'
-          if [[ ! "$current_image" =~ $pattern ]]; then
-            echo "::error::The \"${CONTAINER_NAME}\" container of the service does not run an incident-command image with a tag."
+          image_pattern='(^|/)incident-command:[^:/@]+$'
+          current_image=$(jq -r --arg pattern "$image_pattern" \
+            '[.properties.template.containers[]? | (.image // "") | select(test($pattern))] | first // ""' "$work/app.json")
+          if [ -z "$current_image" ]; then
+            echo "::error::The container app has no container that runs an incident-command image with a tag."
             exit 1
           fi
-          current="${BASH_REMATCH[2]}"
-          repository="${current_image%:*}"
-          echo "Current version: ${current}"
+          echo "Current version: ${current_image##*:}"
 
-          if [ "$current" = "$VERSION" ]; then
-            # The service has the version already. Register no revision.
-            # Start new tasks from the same revision.
-            aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
-              --force-new-deployment --output json > "$work/update.json"
-          else
-            # ECS does not accept the read-only fields in a new revision.
-            jq --arg name "$CONTAINER_NAME" --arg image "${repository}:${VERSION}" \
-              'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
-                   .registeredAt, .registeredBy, .deregisteredAt, .deleteRequestedAt)
-               | (.containerDefinitions[] | select(.name == $name) | .image) = $image' \
-              "$work/current.json" > "$work/new.json"
-            new_arn=$(aws ecs register-task-definition --cli-input-json "file://${work}/new.json" \
-              --query 'taskDefinition.taskDefinitionArn' --output text)
-            echo "New revision: ${new_arn##*/}"
-            aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
-              --task-definition "$new_arn" --output json > "$work/update.json"
-          fi
-          deployment=$(jq -r '[.service.deployments[] | select(.status == "PRIMARY") | .id] | first // ""' "$work/update.json")
-          if [ -z "$deployment" ]; then
-            echo "::error::ECS did not return a deployment ID."
-            exit 1
-          fi
-          echo "Deployment: ${deployment}"
+          # Each run gives the revision a new suffix. Thus each run makes a
+          # new revision, and the job knows the name of the revision. A run
+          # with the version that is in production starts new replicas of
+          # that version.
+          suffix="r${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          revision="${AZURE_CONTAINER_APP}--${suffix}"
 
-          # Read the state of this deployment, not only the state of the
-          # service. After a rollback, the service is stable again, but this
-          # deployment is FAILED or is not in the list.
+          # The update is a JSON merge patch, as `az containerapp update`
+          # sends it. Azure replaces the full list of containers, so the
+          # patch has all containers. Azure keeps the settings that are not
+          # in the patch.
+          jq --arg pattern "$image_pattern" --arg version "$VERSION" --arg suffix "$suffix" \
+            '{properties: {template: {
+               revisionSuffix: $suffix,
+               containers: [.properties.template.containers[]
+                 | if ((.image // "") | test($pattern))
+                   then .image |= sub(":[^:/@]+$"; ":" + $version)
+                   else . end]}}}' \
+            "$work/app.json" > "$work/patch.json"
+          # The job sends the update one time only (--retry 0).
+          status=$(arm "$work/result.json" "$app_url" -X PATCH --retry 0 --data "@${work}/patch.json")
+          case "$status" in
+            200 | 201 | 202) ;;
+            *) arm_error "Azure did not accept the update of the container app (HTTP status: ${status})." "$work/result.json" ;;
+          esac
+          echo "New revision: ${revision}"
+
+          # Read the state of the new revision, not only the state of the
+          # container app. The container app can be in a good state while the
+          # previous revision gets the traffic.
           attempt=0
-          while [ "$attempt" -lt 120 ]; do
+          while [ "$attempt" -lt 80 ]; do
             attempt=$((attempt + 1))
             sleep 15
-            if ! describe_service; then
+            status=$(arm "$work/app.json" "$app_url")
+            if [ "$status" != "200" ]; then
+              echo "The request for the container app failed (HTTP status: ${status}). The job tries again."
               continue
             fi
-            state=$(jq -r --arg id "$deployment" \
-              '[.services[0].deployments[]? | select(.id == $id) | .rolloutState // "IN_PROGRESS"] | first // "GONE"' "$work/service.json")
-            echo "Deployment state: ${state}"
-            case "$state" in
-              COMPLETED)
-                echo "Deployed version ${VERSION} to ${SITE_URL}." >> "$GITHUB_STEP_SUMMARY"
-                exit 0
+            app_state=$(jq -r '.properties.provisioningState // ""' "$work/app.json")
+            ready=$(jq -r '.properties.latestReadyRevisionName // ""' "$work/app.json")
+            revision_state=""
+            running_state=""
+            status=$(arm "$work/revision.json" "$app_url/revisions/${revision}")
+            case "$status" in
+              200)
+                revision_state=$(jq -r '.properties.provisioningState // ""' "$work/revision.json")
+                running_state=$(jq -r '.properties.runningState // ""' "$work/revision.json")
                 ;;
-              FAILED)
-                jq -r --arg id "$deployment" \
-                  '.services[0].deployments[] | select(.id == $id) | .rolloutStateReason // empty' "$work/service.json"
-                echo "::error::The deployment failed. With the circuit breaker on, ECS starts the previous revision again. Examine the service events in ECS."
-                exit 1
-                ;;
-              GONE)
-                echo "::error::The service does not list the deployment. It failed, or a different deployment replaced it. Examine the service events in ECS."
-                exit 1
+              401 | 403)
+                arm_error "The managed identity cannot read the revision (HTTP status: ${status})." "$work/revision.json"
                 ;;
             esac
+            echo "Container app: ${app_state:-unknown}. Revision: ${revision_state:-not found}, ${running_state:-no state}."
+            if [ "$app_state" = "Failed" ] || [ "$app_state" = "Canceled" ] || [ "$revision_state" = "Failed" ] || [ "$running_state" = "Failed" ]; then
+              if [ "$status" = "200" ]; then
+                jq -r '.properties.provisioningError // empty' "$work/revision.json"
+              fi
+              echo "::error::The new revision did not start. In single revision mode, the previous revision continues to get the traffic. Examine the revision and its logs in Azure."
+              exit 1
+            fi
+            if [ "$ready" = "$revision" ] && [ "$revision_state" = "Provisioned" ] && [[ "$running_state" == Running* ]]; then
+              echo "Deployed version ${VERSION} to ${SITE_URL}." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
           done
-          echo "::error::The deployment did not become COMPLETED in 30 minutes. It continues in ECS. Examine the service events."
+          echo "::error::The new revision did not run in 20 minutes. Examine the revision and its logs in Azure."
           exit 1
 
       # This check uses the public domain, so it also tests the domain and

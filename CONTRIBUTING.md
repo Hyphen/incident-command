@@ -144,37 +144,36 @@ The `release.yaml` workflow deploys the documentation site to <https://incident-
 
 ## Production deploy
 
-The `deploy-production.yml` workflow deploys a release to the Amazon ECS service at <https://status.hyphen.ai>. The service runs on Fargate behind an Application Load Balancer. The workflow runs for each published release. It does not deploy a prerelease, or a release that GitHub does not show as the latest release. The job uses the `production` GitHub environment.
+The `deploy-production.yml` workflow deploys a release to the Azure Container Apps app at <https://status.hyphen.ai>. The workflow runs for each published release. It does not deploy a prerelease, or a release that GitHub does not show as the latest release. The job uses the `production` GitHub environment.
 
 The workflow does these steps:
 
-1. It waits until Docker Hub has the `jaredwray/incident-command:<version>` tag from `release-docker.yml`.
-2. It gets an OIDC token from GitHub. AWS STS exchanges the token for temporary credentials of the deploy role. The repository holds no AWS access keys.
-3. It reads the task definition of the service and registers a new revision. The new revision changes only the image tag of the `app` container.
-4. It updates the service and waits until the ECS deployment is `COMPLETED`. If the deployment fails, the job fails. The deployment circuit breaker then starts the previous revision again.
+1. It waits until Docker Hub has the `hyphenai/incident-command:<version>` tag from `release-docker.yml`.
+2. It gets an OIDC token from GitHub. Microsoft Entra ID exchanges the token for an access token of the deploy identity. The repository holds no Azure password or client secret.
+3. It reads the container app from the Azure Resource Manager API. It changes only the image tag and gives the revision a new suffix. Azure then makes a new revision.
+4. It waits until the new revision runs and is the latest ready revision. If the revision fails, the job fails. In single revision mode, the previous revision continues to get the traffic.
 5. It checks `https://status.hyphen.ai/healthz`.
 
-The workflow does not change the load balancer, the database, the environment variables or the secrets. Change these items in AWS.
+The workflow does not change the domain, the database, the environment variables or the secrets. Change these items in Azure.
 
 ### Before you publish a release
 
 1. Read the "Upgrade notes" of the release.
-2. If the release needs a new environment variable or secret, add it to the task definition and update the service. The workflow copies the current task definition, so the new version starts with the change.
-3. Make sure that you can restore the database to its state before the release. RDS automated backups give a restore to a point in time. You can also make a snapshot:
+2. If the release needs a new environment variable or secret, add it to the container app. Use `az containerapp secret set` and `az containerapp update --set-env-vars`. The workflow keeps the environment variables of the container app, so the new version starts with the change.
+3. Make sure that you can restore the database to its state before the release. Azure Database for PostgreSQL Flexible Server makes automatic backups and can restore to a point in time. You can also make a backup:
 
    ```bash
-   aws rds create-db-snapshot --db-instance-identifier incident-command-db \
-     --db-snapshot-identifier incident-command-before-1-2-3
-   aws rds wait db-snapshot-available --db-snapshot-identifier incident-command-before-1-2-3
+   az postgres flexible-server backup create --resource-group incident-command \
+     --name incident-command-db --backup-name before-1-2-3
    ```
 
 4. Publish the release.
 
-The workflow does not make a snapshot. A snapshot needs more AWS permissions for the deploy role, and automated backups give the same protection.
+The workflow does not make a backup. A backup needs more Azure permissions for the deploy identity, and the automatic backups give the same protection.
 
 ### Deploy a specified version
 
-Run the workflow from the Actions tab. Give the version, such as `1.2.3`. With no version, the workflow deploys the latest release. A run with the version that is in production starts new tasks of that version.
+Run the workflow from the Actions tab. Give the version, such as `1.2.3`. With no version, the workflow deploys the latest release. Each run makes a new revision. Thus a run with the version that is in production starts new replicas of that version.
 
 ### Go back to an earlier version
 
@@ -182,62 +181,73 @@ A manual run with an earlier version changes only the image. It does not change 
 
 If the release notes show no data change, run the workflow with the earlier version. If not, do these steps:
 
-1. Restore the backup that you made before the upgrade. RDS restores a snapshot or a point in time into a new database instance.
-2. Put the address of the new instance in the `incident-command/database-url` secret.
-3. Run the workflow with the earlier version. The new tasks read the secret when they start.
-4. Make sure that the status page shows the correct data. Then delete the old database instance.
+1. Restore the database to a time before the upgrade. Azure restores into a new server:
 
-The restore removes the data that the app wrote after the backup.
+   ```bash
+   az postgres flexible-server restore --resource-group incident-command \
+     --name incident-command-db-restore --source-server incident-command-db \
+     --restore-time 2026-01-31T10:00:00Z
+   ```
 
-The circuit breaker also starts the previous revision after a deployment that fails. If the new version changed the data before the failure, the previous revision can fail too. Then do the steps above.
+2. Put the address of the new server in the `database-url` secret of the container app, with `az containerapp secret set`.
+3. Run the workflow with the earlier version. The new revision reads the secret when it starts.
+4. Make sure that the status page shows the correct data. Then delete the old database server.
+
+The restore removes the data that the app wrote after the restore time.
 
 ### One-time setup
 
-1. Create the ECS service as in the [AWS guide](https://incident-command.org/docs/deploy/aws/). The container must have the name `app` and must run the `jaredwray/incident-command` image from Docker Hub.
-2. Point the `status.hyphen.ai` domain at the load balancer, and set `SITE_URL` to `https://status.hyphen.ai`.
-3. Enable the deployment circuit breaker with rollback:
+1. Create the container app as in the [Azure guide](https://incident-command.org/docs/deploy/azure/). The app must run the `docker.io/hyphenai/incident-command` image with a version tag. Keep the single revision mode, which is the default, and set `--min-replicas 1`.
+2. Add the `status.hyphen.ai` custom domain to the container app, and set `SITE_URL` to `https://status.hyphen.ai`.
+3. Create a managed identity for the deploy. The federated credential lets only jobs that use the `production` environment of this repository get a token:
 
    ```bash
-   aws ecs update-service --cluster incident-command --service incident-command \
-     --deployment-configuration 'deploymentCircuitBreaker={enable=true,rollback=true}'
+   export RG=incident-command
+   az identity create --resource-group $RG --name incident-command-github-deploy
+   az identity federated-credential create --resource-group $RG \
+     --identity-name incident-command-github-deploy --name github-production \
+     --issuer https://token.actions.githubusercontent.com \
+     --subject repo:Hyphen/incident-command:environment:production \
+     --audiences api://AzureADTokenExchange
    ```
 
-4. Enable RDS automated backups:
+4. Create a role that can read and update a container app. The role cannot read the secrets of the app. Replace `SUBSCRIPTION_ID`:
 
    ```bash
-   aws rds modify-db-instance --db-instance-identifier incident-command-db \
-     --backup-retention-period 7 --apply-immediately
+   az role definition create --role-definition '{
+     "Name": "Incident Command deploy",
+     "Description": "Reads a container app and its revisions, and updates the container app.",
+     "Actions": [
+       "Microsoft.App/containerApps/read",
+       "Microsoft.App/containerApps/write",
+       "Microsoft.App/containerApps/revisions/read"
+     ],
+     "AssignableScopes": ["/subscriptions/SUBSCRIPTION_ID/resourceGroups/incident-command"]
+   }'
    ```
 
-5. Add GitHub as an OIDC identity provider of the AWS account. Do this step one time for each account:
+5. Give the role to the identity, on the container app only:
 
    ```bash
-   aws iam create-open-id-connect-provider \
-     --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
+   az role assignment create --role "Incident Command deploy" \
+     --assignee-object-id "$(az identity show --resource-group $RG \
+       --name incident-command-github-deploy --query principalId -o tsv)" \
+     --assignee-principal-type ServicePrincipal \
+     --scope "$(az containerapp show --resource-group $RG --name incident-command --query id -o tsv)"
    ```
 
-6. Edit [`deploy/aws/github-deploy-trust-policy.json`](deploy/aws/github-deploy-trust-policy.json). Replace `ACCOUNT_ID`. Replace `GITHUB_OWNER/GITHUB_REPOSITORY` with `Hyphen/incident-command`. The role then accepts only jobs that use the `production` environment of this repository.
-7. Edit [`deploy/aws/github-deploy-policy.json`](deploy/aws/github-deploy-policy.json). Replace `ACCOUNT_ID` and `REGION`. Make sure that the service ARN and the two role ARNs are those of your service.
-8. Create the deploy role:
+6. In the GitHub repository, open **Settings > Environments** and create the `production` environment. Under **Deployment branches and tags**, select **Selected branches and tags**. Allow the `main` branch and the `v*` tags. This rule is necessary, because each job that uses the environment can get a token of the deploy identity. Add a tag ruleset that lets only maintainers create `v*` tags. A person who can create a `v*` tag can run a job in the environment.
+7. Add these settings to the `production` environment:
 
-   ```bash
-   aws iam create-role --role-name incident-command-github-deploy \
-     --assume-role-policy-document file://deploy/aws/github-deploy-trust-policy.json
-   aws iam put-role-policy --role-name incident-command-github-deploy \
-     --policy-name deploy --policy-document file://deploy/aws/github-deploy-policy.json
-   ```
+   | Name                    | Type     | Value                                                                |
+   | ----------------------- | -------- | -------------------------------------------------------------------- |
+   | `AZURE_CLIENT_ID`       | Secret   | The `clientId` of the identity, from `az identity show`.             |
+   | `AZURE_TENANT_ID`       | Secret   | The ID of the Microsoft Entra tenant, from `az account show`.        |
+   | `AZURE_SUBSCRIPTION_ID` | Secret   | The ID of the Azure subscription, from `az account show`.            |
+   | `AZURE_RESOURCE_GROUP`  | Variable | The resource group of the container app, such as `incident-command`. |
+   | `AZURE_CONTAINER_APP`   | Variable | The name of the container app, such as `incident-command`.           |
 
-9. In the GitHub repository, open **Settings > Environments** and create the `production` environment. Under **Deployment branches and tags**, select **Selected branches and tags**. Allow the `main` branch and the `v*` tags. This rule is necessary, because each job that uses the environment can assume the deploy role. Add a tag ruleset that lets only maintainers create `v*` tags. A person who can create a `v*` tag can run a job in the environment.
-10. Add these settings to the `production` environment:
-
-    | Name           | Type     | Value                                                 |
-    | -------------- | -------- | ----------------------------------------------------- |
-    | `AWS_ROLE_ARN` | Secret   | The ARN of the `incident-command-github-deploy` role. |
-    | `AWS_REGION`   | Variable | The AWS region of the service, such as `us-east-1`.   |
-    | `ECS_CLUSTER`  | Variable | The name of the ECS cluster.                          |
-    | `ECS_SERVICE`  | Variable | The name of the ECS service.                          |
-
-Do not commit the edited policy files.
+If the update of the container app fails with an authorization error, the job prints the action that the role does not have. Add that action to the role.
 
 ## Security
 
