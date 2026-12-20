@@ -1,0 +1,386 @@
+name: deploy-production
+
+# Deploys a release of the app to Azure Container Apps. The container app is
+# the production instance at https://status.hyphen.ai.
+#
+# The workflow runs for each published GitHub release, and on a manual run
+# ("Run workflow" on the Actions tab).
+#   Release:     deploys the version of the release tag. It does not deploy a
+#                prerelease. It does not deploy a release that GitHub does
+#                not show as the latest release.
+#   Manual run:  deploys the version that you give. With no version, it
+#                deploys the latest release. A manual run changes only the
+#                image. It does not restore the data of an earlier version.
+#
+# The workflow does not build the image. release-docker.yml pushes
+# hyphenai/incident-command:<version> to Docker Hub for the same release.
+# The "prepare" job waits until Docker Hub has the tag.
+#
+# The "deploy" job reads the container app from the Azure Resource Manager
+# API. It changes only the image tag and gives the revision a new suffix.
+# Azure then makes a new revision. In single revision mode, the previous
+# revision gets the traffic until the new revision is ready. All other
+# settings (domain, database, environment variables, secrets) stay in Azure.
+# The API does not return the secret values. The job does not print the
+# container app, because the environment values can be private.
+#
+# The repository holds no Azure password or client secret. The job gets an
+# OIDC token from GitHub. Microsoft Entra ID exchanges the token for an
+# access token of a managed identity. The federated credential of the
+# identity accepts only the "production" GitHub environment of this
+# repository.
+#
+# The "production" GitHub environment holds these settings:
+#   AZURE_CLIENT_ID        secret:   the client ID of the managed identity
+#   AZURE_TENANT_ID        secret:   the ID of the Microsoft Entra tenant
+#   AZURE_SUBSCRIPTION_ID  secret:   the ID of the Azure subscription
+#   AZURE_RESOURCE_GROUP   variable: the resource group of the container app
+#   AZURE_CONTAINER_APP    variable: the name of the container app
+#
+# The jobs use curl and jq of the runner, not the Azure CLI or third-party
+# actions, so the Actions allowlist does not change.
+# See the "Production deploy" section of CONTRIBUTING.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to deploy, such as 1.2.3. Empty: the latest release."
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  # This job has no secrets. It finds the version and waits for the image.
+  prepare:
+    # A release event does not deploy a prerelease.
+    if: ${{ github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !contains(github.event.release.tag_name, '-')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read # read the latest release
+    env:
+      IMAGE_REPOSITORY: hyphenai/incident-command
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # The job installs no packages. Each job of this repository installs
+      # Socket Firewall (DEFENSE_IN_DEPTH.md).
+      - name: Install Socket Firewall
+        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        with:
+          mode: firewall-free
+          firewall-version: "1.16.0"
+
+      - name: Find the version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then
+            tag="$RELEASE_TAG"
+          elif [ -n "$INPUT_VERSION" ]; then
+            tag="$INPUT_VERSION"
+          else
+            tag=$(gh api "repos/${REPOSITORY}/releases/latest" --jq .tag_name)
+          fi
+          version="${tag#v}"
+          # The test must match the full string. A line-based test, such as
+          # grep, accepts a value that has a second line.
+          pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if [[ ! "$version" =~ $pattern ]]; then
+            echo "::error::The value is not a version such as 1.2.3 or 1.3.0-rc.1."
+            exit 1
+          fi
+          echo "Version: ${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      # A release starts release-docker.yml at the same time as this workflow.
+      # The image build can take many minutes, so a release run waits a
+      # maximum of 40 minutes. A manual run does one check. curl tries a
+      # check again only after a temporary error, such as a 429 or 503 status.
+      - name: Wait for the image on Docker Hub
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          url="https://hub.docker.com/v2/repositories/${IMAGE_REPOSITORY}/tags/${VERSION}"
+          attempts=1
+          if [ "$EVENT_NAME" = "release" ]; then
+            attempts=80
+          fi
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
+            code=$(curl -sS --retry 2 --max-time 20 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)
+            if [ "$code" = "200" ]; then
+              echo "Docker Hub has ${IMAGE_REPOSITORY}:${VERSION}."
+              exit 0
+            fi
+            if [ "$attempt" -ge "$attempts" ]; then
+              break
+            fi
+            sleep 30
+          done
+          echo "::error::Docker Hub does not have ${IMAGE_REPOSITORY}:${VERSION} (last HTTP status: ${code}). Examine the release-docker run."
+          exit 1
+
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read # read the latest release
+      id-token: write # get the OIDC token for the Azure identity
+    # One deploy at a time. Do not cancel a deploy that is in progress.
+    # The group is on this job only, so a "prepare" job that waits for an
+    # image does not stop a manual run.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://status.hyphen.ai
+    env:
+      SITE_URL: https://status.hyphen.ai
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Install Socket Firewall
+        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        with:
+          mode: firewall-free
+          firewall-version: "1.16.0"
+
+      # A release of an earlier version line must not replace a later version
+      # in production. This check is in the deploy job, after the concurrency
+      # group. Thus a newer release that deploys first stops an older release
+      # that waits. A manual run always deploys. If the request for the latest
+      # release fails, the step fails.
+      - name: Decide if the version deploys
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          deploy=true
+          if [ "$EVENT_NAME" = "release" ]; then
+            latest=$(gh api "repos/${REPOSITORY}/releases/latest" --jq .tag_name)
+            if [ "$latest" != "$RELEASE_TAG" ]; then
+              echo "::notice::${RELEASE_TAG} is not the latest release (${latest}). The workflow does not deploy it."
+              deploy=false
+            fi
+          fi
+          echo "deploy=${deploy}" >> "$GITHUB_OUTPUT"
+
+      # The step keeps the access token in a file that only it can read. It
+      # does not print the container app or the answers of the Azure API. A
+      # revision that does not run fails the job.
+      - name: Deploy the version and wait for the revision
+        if: ${{ steps.decide.outputs.deploy == 'true' }}
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
+        run: |
+          if [ -z "$AZURE_CLIENT_ID" ] || [ -z "$AZURE_TENANT_ID" ] || [ -z "$AZURE_SUBSCRIPTION_ID" ]; then
+            echo "::error::Set the AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID secrets in the production environment."
+            exit 1
+          fi
+          if [ -z "$AZURE_RESOURCE_GROUP" ] || [ -z "$AZURE_CONTAINER_APP" ]; then
+            echo "::error::Set the AZURE_RESOURCE_GROUP and AZURE_CONTAINER_APP variables in the production environment."
+            exit 1
+          fi
+          # Only this user can read the files of the step. The step deletes
+          # the files when it stops.
+          umask 077
+          work="${RUNNER_TEMP}/deploy-production"
+          mkdir -p "$work"
+          trap 'rm -rf "$work"' EXIT
+
+          # Get the OIDC token of the job. The token goes to a file, so it is
+          # not in a command line. jq -j writes no newline after the token.
+          # The audience is api://AzureADTokenExchange.
+          curl -sS --fail --retry 3 --max-time 20 \
+            -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api%3A%2F%2FAzureADTokenExchange" \
+            | jq -j '.value // empty' > "$work/oidc-token" || true
+          if [ ! -s "$work/oidc-token" ]; then
+            echo "::error::GitHub did not return an OIDC token."
+            exit 1
+          fi
+          echo "::add-mask::$(cat "$work/oidc-token")"
+
+          # Exchange the OIDC token for an access token of the managed
+          # identity. curl reads the OIDC token from the file.
+          if ! curl --fail-with-body -sS --retry 3 --max-time 30 --output "$work/token.json" \
+            --data-urlencode "client_id=${AZURE_CLIENT_ID}" \
+            --data-urlencode "scope=https://management.azure.com/.default" \
+            --data-urlencode "grant_type=client_credentials" \
+            --data-urlencode "client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer" \
+            --data-urlencode "client_assertion@${work}/oidc-token" \
+            "https://login.microsoftonline.com/${AZURE_TENANT_ID}/oauth2/v2.0/token"; then
+            echo "::error::Microsoft Entra ID did not accept the OIDC token. Examine the federated credential of the managed identity."
+            jq -r '.error_description // empty' "$work/token.json" 2>/dev/null || true
+            rm -f "$work/oidc-token" "$work/token.json"
+            exit 1
+          fi
+          access_token=$(jq -r '.access_token // empty' "$work/token.json")
+          rm -f "$work/oidc-token" "$work/token.json"
+          if [ -z "$access_token" ]; then
+            echo "::error::Microsoft Entra ID did not return an access token."
+            exit 1
+          fi
+          echo "::add-mask::${access_token}"
+          # curl reads the header from this file, so the access token is not
+          # in a command line.
+          printf 'Authorization: Bearer %s\n' "$access_token" > "$work/auth-header"
+          unset access_token
+
+          api_version="2025-01-01"
+          app_url="https://management.azure.com/subscriptions/${AZURE_SUBSCRIPTION_ID}/resourceGroups/${AZURE_RESOURCE_GROUP}/providers/Microsoft.App/containerApps/${AZURE_CONTAINER_APP}"
+
+          # arm OUTPUT_FILE URL CURL_ARGUMENTS...
+          # The function writes the answer to the file and prints the HTTP
+          # status. The status is 000 when the request gets no answer.
+          arm() {
+            output="$1"
+            url="$2"
+            shift 2
+            curl -sS --retry 3 --max-time 60 \
+              -H "@${work}/auth-header" \
+              -H "Content-Type: application/json" \
+              --output "$output" --write-out '%{http_code}' \
+              "$@" "${url}?api-version=${api_version}" || true
+          }
+
+          # arm_error MESSAGE FILE
+          # The function prints the message and the error text of Azure. Then
+          # it stops the step.
+          arm_error() {
+            echo "::error::$1"
+            jq -r '.error.message // empty' "$2" 2>/dev/null || true
+            exit 1
+          }
+
+          status=$(arm "$work/app.json" "$app_url")
+          if [ "$status" != "200" ]; then
+            arm_error "The request for the container app failed (HTTP status: ${status})." "$work/app.json"
+          fi
+          if [ "$(jq -r '.properties.configuration.activeRevisionsMode // ""' "$work/app.json")" != "Single" ]; then
+            echo "::warning::The container app is not in single revision mode. The workflow does not change the traffic rules. Make sure that the new revision gets the traffic."
+          fi
+          if [ "$(jq -r '(.properties.template.scale.minReplicas // 0) >= 1' "$work/app.json")" != "true" ]; then
+            echo "::warning::The minimum number of replicas is 0. Set it to 1. With no replicas, the job cannot see that the new revision runs."
+          fi
+
+          # The image must be an incident-command repository with a tag. The
+          # job keeps the registry and the repository, and changes the tag.
+          image_pattern='(^|/)incident-command:[^:/@]+$'
+          current_image=$(jq -r --arg pattern "$image_pattern" \
+            '[.properties.template.containers[]? | (.image // "") | select(test($pattern))] | first // ""' "$work/app.json")
+          if [ -z "$current_image" ]; then
+            echo "::error::The container app has no container that runs an incident-command image with a tag."
+            exit 1
+          fi
+          echo "Current version: ${current_image##*:}"
+
+          # Each run gives the revision a new suffix. Thus each run makes a
+          # new revision, and the job knows the name of the revision. A run
+          # with the version that is in production starts new replicas of
+          # that version.
+          suffix="r${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          revision="${AZURE_CONTAINER_APP}--${suffix}"
+
+          # The update is a JSON merge patch, as `az containerapp update`
+          # sends it. Azure replaces the full list of containers, so the
+          # patch has all containers. Azure keeps the settings that are not
+          # in the patch.
+          jq --arg pattern "$image_pattern" --arg version "$VERSION" --arg suffix "$suffix" \
+            '{properties: {template: {
+               revisionSuffix: $suffix,
+               containers: [.properties.template.containers[]
+                 | if ((.image // "") | test($pattern))
+                   then .image |= sub(":[^:/@]+$"; ":" + $version)
+                   else . end]}}}' \
+            "$work/app.json" > "$work/patch.json"
+          # The job sends the update one time only (--retry 0).
+          status=$(arm "$work/result.json" "$app_url" -X PATCH --retry 0 --data "@${work}/patch.json")
+          case "$status" in
+            200 | 201 | 202) ;;
+            *) arm_error "Azure did not accept the update of the container app (HTTP status: ${status})." "$work/result.json" ;;
+          esac
+          echo "New revision: ${revision}"
+
+          # Read the state of the new revision, not only the state of the
+          # container app. The container app can be in a good state while the
+          # previous revision gets the traffic.
+          attempt=0
+          while [ "$attempt" -lt 80 ]; do
+            attempt=$((attempt + 1))
+            sleep 15
+            status=$(arm "$work/app.json" "$app_url")
+            if [ "$status" != "200" ]; then
+              echo "The request for the container app failed (HTTP status: ${status}). The job tries again."
+              continue
+            fi
+            app_state=$(jq -r '.properties.provisioningState // ""' "$work/app.json")
+            ready=$(jq -r '.properties.latestReadyRevisionName // ""' "$work/app.json")
+            revision_state=""
+            running_state=""
+            status=$(arm "$work/revision.json" "$app_url/revisions/${revision}")
+            case "$status" in
+              200)
+                revision_state=$(jq -r '.properties.provisioningState // ""' "$work/revision.json")
+                running_state=$(jq -r '.properties.runningState // ""' "$work/revision.json")
+                ;;
+              401 | 403)
+                arm_error "The managed identity cannot read the revision (HTTP status: ${status})." "$work/revision.json"
+                ;;
+            esac
+            echo "Container app: ${app_state:-unknown}. Revision: ${revision_state:-not found}, ${running_state:-no state}."
+            if [ "$app_state" = "Failed" ] || [ "$app_state" = "Canceled" ] || [ "$revision_state" = "Failed" ] || [ "$running_state" = "Failed" ]; then
+              if [ "$status" = "200" ]; then
+                jq -r '.properties.provisioningError // empty' "$work/revision.json"
+              fi
+              echo "::error::The new revision did not start. In single revision mode, the previous revision continues to get the traffic. Examine the revision and its logs in Azure."
+              exit 1
+            fi
+            if [ "$ready" = "$revision" ] && [ "$revision_state" = "Provisioned" ] && [[ "$running_state" == Running* ]]; then
+              echo "Deployed version ${VERSION} to ${SITE_URL}." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "::error::The new revision did not run in 20 minutes. Examine the revision and its logs in Azure."
+          exit 1
+
+      # This check uses the public domain, so it also tests the domain and
+      # the certificate. "degraded" means that the database is offline.
+      - name: Check /healthz on the public domain
+        if: ${{ steps.decide.outputs.deploy == 'true' }}
+        run: |
+          health=""
+          attempt=0
+          while [ "$attempt" -lt 20 ]; do
+            attempt=$((attempt + 1))
+            if health=$(curl -fsS --max-time 10 "${SITE_URL}/healthz" 2>/dev/null); then
+              status=$(printf '%s' "$health" | jq -r '.status // ""' 2>/dev/null || true)
+              if [ "$status" = "ok" ]; then
+                echo "/healthz: ${health}"
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "::error::${SITE_URL}/healthz did not report ok. Last answer: ${health}"
+          exit 1
