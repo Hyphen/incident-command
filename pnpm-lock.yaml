@@ -212,6 +212,7 @@ overrides:
   "@modelcontextprotocol/sdk>cross-spawn": 7.1.2
   miniflare>ws: 8.23.1
   mongodb-memory-server-core>mongodb: 7.10.0
+  style-to-object>inline-style-parser: 0.2.11
 
 importers:
   .:
@@ -3730,10 +3731,10 @@ packages:
       }
     engines: { node: ^14.17.0 || ^16.13.0 || >=18.0.0 }
 
-  inline-style-parser@0.2.9:
+  inline-style-parser@0.2.11:
     resolution:
       {
-        integrity: sha512-IttN8BqKLxzUrnTqHI+/hwAJQItBAUjdoHERCDv+oOuX48VP6bzW8+QjOXSfoevzq3YrYAwX1uLHp8TqO9yIeg==,
+        integrity: sha512-3/nbHFzf1mNvNFGNHTRcBzNfoWCn6m388jFVDIn3clSp09NRhvN51skXZ7En4CFL2VuJQOseuBHiWdm8JHuaww==,
       }
 
   ip-address@10.7.5:
@@ -4222,10 +4223,10 @@ packages:
       }
     engines: { node: ">= 12.0.0" }
 
-  linkify-it@6.1.0:
+  linkify-it@6.1.2:
     resolution:
       {
-        integrity: sha512-wJ/TwpSDTLepCrQoYWYIExIKg5Zchex2Nn5yk2mFnB+6PtdkHtyLx742md9csRjjOnGkKIS/RrbY7l8D6gT9Vw==,
+        integrity: sha512-cSnsAHdN6l53Dnq8OWZhivjOtShE/c39QDt891RYmA8KLN9Wt8szHE63V8Z7b2tTADnFnp5/i/Y07DHRzEUnTQ==,
       }
 
   liquidjs@10.30.0:
@@ -4336,10 +4337,10 @@ packages:
       }
     engines: { node: ">=8" }
 
-  markdown-it@15.0.3:
+  markdown-it@15.2.1:
     resolution:
       {
-        integrity: sha512-+Az7Ojz3iRGu8KYMvJ6xVhvrxP3eE+vEtJX75Ow88XBpcQNV/0lGX5ZynIIBftREo4DC2jsveAMDaeltmm8QvQ==,
+        integrity: sha512-PCYTS+RkUhupN3irJZ6xM2abuE0cBdG+Ppyxf+UTOd6t5m4zCS+iBcy2tkOSPmSxcpYRR7VvdIKP1HIf23GbrQ==,
       }
     hasBin: true
 
@@ -7048,7 +7049,7 @@ snapshots:
       chrono-node: 2.10.1
       dayjs: 1.11.23
       handlebars: 4.7.10
-      markdown-it: 15.0.3
+      markdown-it: 15.2.1
       micromatch: 4.0.8
 
   "@jridgewell/gen-mapping@0.3.13":
@@ -8413,7 +8414,7 @@ snapshots:
 
   ini@4.1.1: {}
 
-  inline-style-parser@0.2.9: {}
+  inline-style-parser@0.2.11: {}
 
   ip-address@10.7.5: {}
 
@@ -8661,7 +8662,7 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  linkify-it@6.1.0:
+  linkify-it@6.1.2:
     dependencies:
       uc.micro: 3.0.0
 
@@ -8717,11 +8718,11 @@ snapshots:
     dependencies:
       semver: 6.3.1
 
-  markdown-it@15.0.3:
+  markdown-it@15.2.1:
     dependencies:
       argparse: 3.0.4
       entities: 8.1.0
-      linkify-it: 6.1.0
+      linkify-it: 6.1.2
       mdurl: 2.1.0
       punycode.js: 2.3.1
       uc.micro: 3.0.0
@@ -9994,7 +9995,7 @@ snapshots:
 
   style-to-object@2.0.2:
     dependencies:
-      inline-style-parser: 0.2.9
+      inline-style-parser: 0.2.11
 
   styled-jsx@5.1.6(react@19.3.1):
     dependencies:
