@@ -28,6 +28,9 @@ overrides:
   # release outside the 7 day cooldown. It includes the 7.8.0 fixes
   # for CVE-2026-126837 and CVE-2026-119179.
   "mongodb-memory-server-core>mongodb": 7.10.0
+  # style-to-object 2.0.2 pins inline-style-parser 0.2.9.
+  # inline-style-parser 0.2.11 fixes GHSA-wpgp-r9j3-rqqg.
+  "style-to-object>inline-style-parser": 0.2.11
 allowBuilds:
   esbuild: true # Vite and Wrangler native binary
   mongodb-memory-server: true # MongoDB binary for tests
