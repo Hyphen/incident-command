@@ -75,6 +75,7 @@ A maintainer publishes a GitHub release with a tag such as `v1.2.3`. These workf
 
 - `release-docker.yml` builds the image from the tag, runs a smoke test and pushes `hyphenai/incident-command` to Docker Hub. It logs in with a Docker OIDC connection of the `hyphenai` Docker organization. It needs the `DOCKERHUB_OIDC_CONNECTIONID` variable in the `docker-hub` environment. The connection ruleset allows only the subject claim of the `docker-hub` environment, with Image Push on `hyphenai/incident-command`.
 - `release.yaml` deploys the documentation site, so the changelog shows the release. To deploy the site again without a release, run the workflow from the Actions tab. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in the `website` environment.
+- `deploy-production.yml` deploys the release to <https://status.hyphen.ai>. See [Production deploy](#production-deploy).
 
 Put an "Upgrade notes" heading in the release notes when operators must do work for the release.
 
@@ -140,6 +141,113 @@ If the Worker does not exist yet, wrangler asks to create it. A new secret makes
 ### Documentation site
 
 The `release.yaml` workflow deploys the documentation site to <https://incident-command.org> for each published release and on a manual run. The Worker config is `packages/website/wrangler.jsonc`. Set up the `website` GitHub environment as in steps 2 to 4 above, without the server action key. The API token needs Account > Workers Scripts > Edit and Zone > Workers Routes > Edit for `incident-command.org`.
+
+## Production deploy
+
+The `deploy-production.yml` workflow deploys a release to the Azure Container Apps app at <https://status.hyphen.ai>. The workflow runs for each published release. It does not deploy a prerelease, or a release that GitHub does not show as the latest release. The job uses the `production` GitHub environment.
+
+The workflow does these steps:
+
+1. It waits until Docker Hub has the `hyphenai/incident-command:<version>` tag from `release-docker.yml`.
+2. It gets an OIDC token from GitHub. Microsoft Entra ID exchanges the token for an access token of the deploy identity. The repository holds no Azure password or client secret.
+3. It reads the container app from the Azure Resource Manager API. It changes only the image tag and gives the revision a new suffix. Azure then makes a new revision.
+4. It waits until the new revision runs and is the latest ready revision. If the revision fails, the job fails. In single revision mode, the previous revision continues to get the traffic.
+5. It checks `https://status.hyphen.ai/healthz`.
+
+The workflow does not change the domain, the database, the environment variables or the secrets. Change these items in Azure.
+
+### Before you publish a release
+
+1. Read the "Upgrade notes" of the release.
+2. If the release needs a new environment variable or secret, add it to the container app. Use `az containerapp secret set` and `az containerapp update --set-env-vars`. The workflow keeps the environment variables of the container app, so the new version starts with the change.
+3. Make sure that you can restore the database to its state before the release. Azure Database for PostgreSQL Flexible Server makes automatic backups and can restore to a point in time. You can also make a backup:
+
+   ```bash
+   az postgres flexible-server backup create --resource-group incident-command \
+     --name incident-command-db --backup-name before-1-2-3
+   ```
+
+4. Publish the release.
+
+The workflow does not make a backup. A backup needs more Azure permissions for the deploy identity, and the automatic backups give the same protection.
+
+### Deploy a specified version
+
+Run the workflow from the Actions tab. Give the version, such as `1.2.3`. With no version, the workflow deploys the latest release. Each run makes a new revision. Thus a run with the version that is in production starts new replicas of that version.
+
+### Go back to an earlier version
+
+A manual run with an earlier version changes only the image. It does not change the data. A new version can change the stored data when it starts, and an earlier version can then fail to read the data. See [Upgrades and backups](https://incident-command.org/docs/operate/upgrades/).
+
+If the release notes show no data change, run the workflow with the earlier version. If not, do these steps:
+
+1. Restore the database to a time before the upgrade. Azure restores into a new server:
+
+   ```bash
+   az postgres flexible-server restore --resource-group incident-command \
+     --name incident-command-db-restore --source-server incident-command-db \
+     --restore-time 2026-01-31T10:00:00Z
+   ```
+
+2. Put the address of the new server in the `database-url` secret of the container app, with `az containerapp secret set`.
+3. Run the workflow with the earlier version. The new revision reads the secret when it starts.
+4. Make sure that the status page shows the correct data. Then delete the old database server.
+
+The restore removes the data that the app wrote after the restore time.
+
+### One-time setup
+
+1. Create the container app as in the [Azure guide](https://incident-command.org/docs/deploy/azure/). The app must run the `docker.io/hyphenai/incident-command` image with a version tag. Keep the single revision mode, which is the default, and set `--min-replicas 1`.
+2. Add the `status.hyphen.ai` custom domain to the container app, and set `SITE_URL` to `https://status.hyphen.ai`.
+3. Create a managed identity for the deploy. The federated credential lets only jobs that use the `production` environment of this repository get a token:
+
+   ```bash
+   export RG=incident-command
+   az identity create --resource-group $RG --name incident-command-github-deploy
+   az identity federated-credential create --resource-group $RG \
+     --identity-name incident-command-github-deploy --name github-production \
+     --issuer https://token.actions.githubusercontent.com \
+     --subject repo:Hyphen/incident-command:environment:production \
+     --audiences api://AzureADTokenExchange
+   ```
+
+4. Create a role that can read and update a container app. The role cannot read the secrets of the app. Replace `SUBSCRIPTION_ID`:
+
+   ```bash
+   az role definition create --role-definition '{
+     "Name": "Incident Command deploy",
+     "Description": "Reads a container app and its revisions, and updates the container app.",
+     "Actions": [
+       "Microsoft.App/containerApps/read",
+       "Microsoft.App/containerApps/write",
+       "Microsoft.App/containerApps/revisions/read"
+     ],
+     "AssignableScopes": ["/subscriptions/SUBSCRIPTION_ID/resourceGroups/incident-command"]
+   }'
+   ```
+
+5. Give the role to the identity, on the container app only:
+
+   ```bash
+   az role assignment create --role "Incident Command deploy" \
+     --assignee-object-id "$(az identity show --resource-group $RG \
+       --name incident-command-github-deploy --query principalId -o tsv)" \
+     --assignee-principal-type ServicePrincipal \
+     --scope "$(az containerapp show --resource-group $RG --name incident-command --query id -o tsv)"
+   ```
+
+6. In the GitHub repository, open **Settings > Environments** and create the `production` environment. Under **Deployment branches and tags**, select **Selected branches and tags**. Allow the `main` branch and the `v*` tags. This rule is necessary, because each job that uses the environment can get a token of the deploy identity. Add a tag ruleset that lets only maintainers create `v*` tags. A person who can create a `v*` tag can run a job in the environment.
+7. Add these settings to the `production` environment:
+
+   | Name                    | Type     | Value                                                                |
+   | ----------------------- | -------- | -------------------------------------------------------------------- |
+   | `AZURE_CLIENT_ID`       | Secret   | The `clientId` of the identity, from `az identity show`.             |
+   | `AZURE_TENANT_ID`       | Secret   | The ID of the Microsoft Entra tenant, from `az account show`.        |
+   | `AZURE_SUBSCRIPTION_ID` | Secret   | The ID of the Azure subscription, from `az account show`.            |
+   | `AZURE_RESOURCE_GROUP`  | Variable | The resource group of the container app, such as `incident-command`. |
+   | `AZURE_CONTAINER_APP`   | Variable | The name of the container app, such as `incident-command`.           |
+
+If the update of the container app fails with an authorization error, the job prints the action that the role does not have. Add that action to the role.
 
 ## Security
 
