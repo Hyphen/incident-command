@@ -6,14 +6,15 @@ Thank you for your help. This guide tells how to set up the repository, run the 
 
 The repository is a pnpm workspace.
 
-| Path                               | Contents                                                                                 |
-| ---------------------------------- | ---------------------------------------------------------------------------------------- |
-| `packages/app`                     | The Next.js app: the status page, the portal, the MCP server and the API.                |
-| `packages/website`                 | The documentation site at incident-command.org, built with [docula](https://docula.org). |
-| `Dockerfile`, `docker-compose.yml` | The container image and the local Compose stack. Build from the repository root.         |
-| `deploy/`                          | Config files for the deploy guides.                                                      |
-| `scripts/`                         | The Safe Chain bootstrap, the Wrangler Docker wrapper and the image smoke test.          |
-| `.github/workflows/`               | CI, the image release and the deploys.                                                   |
+| Path                               | Contents                                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `packages/app`                     | The Next.js app: the status page, the portal, the MCP server and the API.                                          |
+| `packages/website`                 | The documentation site at incident-command.org, built with [docula](https://docula.org).                           |
+| `Dockerfile`, `docker-compose.yml` | The container image and the local Compose stack. Build from the repository root.                                   |
+| `deploy/`                          | Config files for the deploy guides.                                                                                |
+| `scripts/`                         | The Safe Chain bootstrap, the Wrangler Docker wrapper, the image smoke test and the Docker Hub description update. |
+| `DOCKERHUB.md`                     | The description of the image on Docker Hub. Each release sends it to Docker Hub.                                   |
+| `.github/workflows/`               | CI, the image release and the deploys.                                                                             |
 
 `AGENTS.md` is the project guide for coding agents, and it is also a good summary for people. It describes the code layout, the conventions and the writing style.
 
@@ -73,7 +74,7 @@ Each page is a Markdown file in `packages/website/site/docs/<section>/`. The fro
 
 A maintainer publishes a GitHub release with a tag such as `v1.2.3`. These workflows then run:
 
-- `release-docker.yml` builds the image from the tag, runs a smoke test and pushes `hyphenai/incident-command` to Docker Hub. It logs in with a Docker OIDC connection of the `hyphenai` Docker organization. It needs the `DOCKERHUB_OIDC_CONNECTIONID` variable in the `docker-hub` environment. The connection ruleset allows only the subject claim of the `docker-hub` environment, with Image Push on `hyphenai/incident-command`.
+- `release-docker.yml` builds the image from the tag, runs a smoke test and pushes `hyphenai/incident-command` to Docker Hub. It logs in with a Docker OIDC connection of the `hyphenai` Docker organization. It needs the `DOCKERHUB_OIDC_CONNECTIONID` variable in the `docker-hub` environment. The connection ruleset allows only the subject claim of the `docker-hub` environment, with Image Push on `hyphenai/incident-command`. Then it sets the Docker Hub description from `DOCKERHUB.md`. A failure of that step does not fail the release.
 - `release.yaml` deploys the documentation site, so the changelog shows the release. To deploy the site again without a release, run the workflow from the Actions tab. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in the `website` environment.
 
 Put an "Upgrade notes" heading in the release notes when operators must do work for the release.

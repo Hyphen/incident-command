@@ -25,6 +25,11 @@ name: release-docker
 #   Resources      hyphenai/incident-command only
 #   Scopes         Image Push
 #
+# After the push, the job sets the Docker Hub description of the repository
+# from DOCKERHUB.md with scripts/update-dockerhub-description.sh. The script
+# gets its own Docker token through the same OIDC connection. A failure of
+# this step does not fail the release, because the image is already pushed.
+#
 # The job uses the Docker CLI and Buildx of the runner. The only third-party
 # action is docker/login-action, which must be on the Actions allowlist.
 #
@@ -174,3 +179,15 @@ jobs:
             --label "org.opencontainers.image.revision=${REVISION}" \
             --label "org.opencontainers.image.created=${CREATED}" \
             "$@" .
+
+      # Docker Hub shows DOCKERHUB.md on the page of the repository. The image
+      # is already pushed, so a failure here gives a warning and the release
+      # stays green. Read the step log for the HTTP status.
+      - name: Update the Docker Hub description
+        continue-on-error: true
+        env:
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+          DOCKERHUB_NAMESPACE: hyphenai
+          DOCKERHUB_REPOSITORY: incident-command
+          SHORT_DESCRIPTION: Agent-based incident command. Status page, notifications and MCP in one open source server.
+        run: bash scripts/update-dockerhub-description.sh DOCKERHUB.md
